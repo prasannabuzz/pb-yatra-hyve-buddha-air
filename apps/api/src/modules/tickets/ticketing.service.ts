@@ -107,11 +107,14 @@ async function recordIssued(ctx: AppContext, bookingId: string, result: IssueRes
     const pool = [...result.tickets];
     for (const seg of parts.segments) {
       for (const pax of parts.passengers) {
+        // Buddha Air returns one full `name` per ticket and a bare flight number ("601" vs "U4 601"),
+        // so compare names with spacing ignored and flight numbers by their digits.
+        const key = (s: string | null) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const flightDigits = (s: string | null) => (s ?? '').replace(/\D/g, '');
         let idx = pool.findIndex(
           (t) =>
-            t.firstName?.toUpperCase() === pax.firstName &&
-            t.lastName?.toUpperCase() === pax.lastName &&
-            (!t.flightNumber || t.flightNumber.toUpperCase() === seg.flightNumber),
+            key(`${t.firstName ?? ''}${t.lastName ?? ''}`) === key(`${pax.firstName}${pax.lastName}`) &&
+            (!t.flightNumber || flightDigits(t.flightNumber) === flightDigits(seg.flightNumber)),
         );
         if (idx < 0 && pool.every((t) => !t.firstName)) idx = 0;
         const t = idx >= 0 ? pool.splice(idx, 1)[0] : null;

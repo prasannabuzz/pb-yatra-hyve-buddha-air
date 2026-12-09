@@ -17,7 +17,7 @@ const PAYABLE: BookingStatus[] = ['RESERVED', 'PAYMENT_PENDING', 'PAYMENT_FAILED
 function callbackUrls(ctx: AppContext, gateway: string, merchantReference: string) {
   // Reference in the path: eSewa appends "?data=…" to success_url.
   const base = `${ctx.env.PUBLIC_API_URL}/api/payments/callback/${gateway}/${encodeURIComponent(merchantReference)}`;
-  return { successUrl: base, failureUrl: `${base}?result=failure` };
+  return { successUrl: base, failureUrl: `${base}?result=failure`, cancelUrl: `${base}?result=cancel` };
 }
 
 export async function initiatePayment(
@@ -26,8 +26,12 @@ export async function initiatePayment(
   gatewayCode: string,
   actor: Actor,
 ): Promise<{ paymentId: string; initiation: PaymentInitiation }> {
+  await ctx.payments.refresh();
   const gateway = ctx.payments.get(gatewayCode);
   const booking = await getBookingByRef(reference);
+  if (!gateway.currencies.includes(booking.currency.toUpperCase())) {
+    throw new AppError('PAYMENT_GATEWAY_NOT_CONFIGURED', `${gateway.displayName} cannot take ${booking.currency} payments. Please choose another payment method.`);
+  }
   const status = booking.status as BookingStatus;
   if (!PAYABLE.includes(status)) {
     throw new AppError('INVALID_STATE_TRANSITION', `This booking cannot be paid now (${status}).`);
@@ -90,6 +94,7 @@ export async function initiatePayment(
     initiation = await gateway.initiate({
       merchantReference,
       amount: payment.amount,
+      currency: payment.currency,
       bookingReference: booking.reference,
       contact: { name: booking.contactName, email: booking.contactEmail, phone: booking.contactPhone },
       bookingId: booking.id,
@@ -118,6 +123,7 @@ export async function handleCallback(
   merchantReference: string,
   query: Record<string, unknown>,
 ): Promise<{ bookingReference: string; status: PaymentRow['status'] }> {
+  await ctx.payments.refresh();
   const gateway = ctx.payments.getAny(gatewayCode);
   const [payment] = await db().select().from(schema.payments).where(eq(schema.payments.merchantReference, merchantReference));
   if (!payment || payment.gateway !== gatewayCode) throw new AppError('NOT_FOUND', 'Payment not found');
@@ -131,9 +137,49 @@ export async function handleCallback(
   if (cb.gatewayReference && !payment.gatewayReference && cb.signatureValid !== false) {
     await db().update(schema.payments).set({ gatewayReference: cb.gatewayReference }).where(eq(schema.payments.id, payment.id));
   }
-  const verified = await verifyPayment(ctx, payment.id, { type: 'system' });
+  let verified = await verifyPayment(ctx, payment.id, { type: 'system' });
+  // The customer backed out of the hosted page. We verified with the provider first, so a payment that
+  // actually went through is never mislabelled; only a still-unpaid attempt is cancelled (they can retry).
+  const backedOut = String(query.result) === 'cancel' || /cancel/i.test(cb.claimedStatus ?? '');
+  if (backedOut && verified.status === 'PENDING') {
+    verified = await markPaymentFailed(verified, 'Cancelled by customer', { type: 'system' }, 'CANCELLED');
+  }
   const booking = await getBookingById(payment.bookingId);
   return { bookingReference: booking.reference, status: verified.status };
+}
+
+/**
+ * Return to a fixed URL registered with the provider (ConnectIPS): the transaction is identified by what the
+ * provider sends back rather than by our URL path.
+ */
+export async function handleFixedReturn(
+  ctx: AppContext,
+  gatewayCode: string,
+  outcome: 'success' | 'failure',
+  query: Record<string, unknown>,
+): Promise<{ bookingReference: string; status: PaymentRow['status'] }> {
+  const ref = ctx.payments.getAny(gatewayCode).parseCallback(query).merchantReference;
+  if (!ref) throw new AppError('NOT_FOUND', 'Payment not found');
+  return handleCallback(ctx, gatewayCode, ref, outcome === 'failure' ? { ...query, result: 'failure' } : query);
+}
+
+/** Provider-to-server notification. The signature is checked by the gateway; status still comes from `verify`. */
+export async function handleWebhook(ctx: AppContext, gatewayCode: string, rawBody: string, headers: Record<string, string | string[] | undefined>): Promise<{ handled: boolean }> {
+  await ctx.payments.refresh();
+  const gateway = ctx.payments.getAny(gatewayCode);
+  if (!gateway.parseWebhook || !gateway.hasCredentials()) throw new AppError('NOT_FOUND', 'Not found');
+  const event = await gateway.parseWebhook(rawBody, headers);
+  if (!event?.merchantReference) return { handled: false };
+  const [payment] = await db().select().from(schema.payments).where(eq(schema.payments.merchantReference, event.merchantReference));
+  if (!payment) return { handled: false };
+  // Stripe and Bank Card share one Stripe account (and webhook); PayPal only ever carries its own payments.
+  const family = (g: string) => (g === 'bankcard' ? 'stripe' : g);
+  if (family(payment.gateway) !== family(gatewayCode)) return { handled: false };
+  await db().insert(schema.paymentEvents).values({ paymentId: payment.id, type: 'WEBHOOK', payload: { eventType: event.eventType } });
+  // A paid superseded/cancelled attempt must still be recorded: reconciliation re-opens it.
+  if (payment.status === 'CANCELLED') await reconcileSupersededOne(ctx, payment);
+  else await verifyPayment(ctx, payment.id, { type: 'system' });
+  return { handled: true };
 }
 
 /**
@@ -152,6 +198,7 @@ export async function verifyPayment(ctx: AppContext, paymentId: string, actor: A
       merchantReference: payment.merchantReference,
       gatewayReference: payment.gatewayReference,
       amount: payment.amount,
+      currency: payment.currency,
       bookingId: payment.bookingId,
     });
   } catch (e) {
@@ -223,12 +270,12 @@ export async function verifyPayment(ctx: AppContext, paymentId: string, actor: A
   return markPaymentFailed(payment, result.message ?? 'Payment failed', actor);
 }
 
-async function markPaymentFailed(payment: PaymentRow, reason: string, actor: Actor): Promise<PaymentRow> {
+async function markPaymentFailed(payment: PaymentRow, reason: string, actor: Actor, status: 'FAILED' | 'CANCELLED' = 'FAILED'): Promise<PaymentRow> {
   await db().transaction(async (tx) => {
     await tx
       .update(schema.payments)
-      .set({ status: 'FAILED', failureReason: reason, updatedAt: new Date() })
-      .where(eq(schema.payments.id, payment.id));
+      .set({ status, failureReason: reason, updatedAt: new Date() })
+      .where(and(eq(schema.payments.id, payment.id), eq(schema.payments.status, 'PENDING')));
     const [b] = await tx.select({ status: schema.bookings.status }).from(schema.bookings).where(eq(schema.bookings.id, payment.bookingId));
     const [otherPending] = await tx
       .select({ id: schema.payments.id })
@@ -273,18 +320,22 @@ export async function reconcilePayments(ctx: AppContext, olderThanMs = 2 * 60_00
   for (const p of superseded) {
     if (Date.now() - p.createdAt.getTime() > 2 * 3600_000) continue;
     try {
-      const r = await ctx.payments.getAny(p.gateway).verify({ merchantReference: p.merchantReference, gatewayReference: p.gatewayReference, amount: p.amount, bookingId: p.bookingId });
-      if (r.status === 'SUCCESS') {
-        await db().update(schema.payments).set({ status: 'PENDING' }).where(and(eq(schema.payments.id, p.id), eq(schema.payments.status, 'CANCELLED'))).catch(async () => {
-          // A pending payment already exists — treat as duplicate requiring refund.
-          await db().update(schema.payments).set({ status: 'REFUNDED', failureReason: 'Paid superseded attempt — refund required', verifiedAmount: r.amount }).where(eq(schema.payments.id, p.id));
-          await db().insert(schema.refunds).values({ bookingId: p.bookingId, paymentId: p.id, status: 'PENDING', amount: r.amount ?? p.amount, reason: 'Paid superseded payment attempt' });
-        });
-        await verifyPayment(ctx, p.id, { type: 'system' });
-      }
+      await reconcileSupersededOne(ctx, p);
     } catch (e) {
       logger.warn({ err: e, paymentId: p.id }, 'Superseded payment check failed');
     }
   }
   return rows.length;
+}
+
+/** A cancelled/superseded attempt: did the customer pay anyway? If so re-open it so verification records it. */
+async function reconcileSupersededOne(ctx: AppContext, p: PaymentRow) {
+  const r = await ctx.payments.getAny(p.gateway).verify({ merchantReference: p.merchantReference, gatewayReference: p.gatewayReference, amount: p.amount, currency: p.currency, bookingId: p.bookingId });
+  if (r.status !== 'SUCCESS') return;
+  await db().update(schema.payments).set({ status: 'PENDING' }).where(and(eq(schema.payments.id, p.id), eq(schema.payments.status, 'CANCELLED'))).catch(async () => {
+    // A pending payment already exists — treat as duplicate requiring refund.
+    await db().update(schema.payments).set({ status: 'REFUNDED', failureReason: 'Paid superseded attempt — refund required', verifiedAmount: r.amount }).where(eq(schema.payments.id, p.id));
+    await db().insert(schema.refunds).values({ bookingId: p.bookingId, paymentId: p.id, status: 'PENDING', amount: r.amount ?? p.amount, reason: 'Paid superseded payment attempt' });
+  });
+  await verifyPayment(ctx, p.id, { type: 'system' });
 }

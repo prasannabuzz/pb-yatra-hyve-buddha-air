@@ -309,7 +309,7 @@ function summary(b: Rec): BookingSummary {
     segments: b.segments.map((s) => ({ ...s, airlineName: 'Buddha Air' })),
     passengers: b.passengers.map((p) => ({ ...p, tickets: b.tickets.filter((t) => t.passengerId === p.id).map((t) => ({ segmentId: t.segmentId, ticketNumber: t.ticketNumber, status: t.status })) })),
     contact: { name: b.customer.name, email: b.customer.email, phone: b.customer.phone },
-    payments: b.payments.map((p) => ({ id: p.id, gateway: p.gateway, status: p.status, amount: p.amount, reference: p.merchantReference, createdAt: p.createdAt, verifiedAt: p.verifiedAt })),
+    payments: b.payments.map((p) => ({ id: p.id, gateway: p.gateway, status: p.status, amount: p.amount, currency: 'NPR', reference: p.merchantReference, createdAt: p.createdAt, verifiedAt: p.verifiedAt })),
     fareBreakdown: b.fare,
     cancellation: b.cancellation ? { status: b.cancellation.status, reason: b.cancellation.reason, createdAt: b.cancellation.createdAt } : null,
     refund: b.refund ? { status: b.refund.status, amount: b.refund.amount, createdAt: b.refund.createdAt } : null,
@@ -538,6 +538,33 @@ function reports(days: number) {
 }
 
 type H = (m: RegExpMatchArray, q: URLSearchParams, body: any) => unknown;
+interface DemoGateway {
+  code: string;
+  name: string;
+  region: 'nepal' | 'international';
+  currencies: string[];
+  description: string;
+  enabled: boolean;
+  environment: 'sandbox' | 'production';
+  ready: boolean;
+  fields: { key: string; label: string; scope: 'env' | 'common'; kind: string; required?: boolean; options?: { value: string; label: string }[] }[];
+}
+const secretField = (key: string, label: string, required = true) => ({ key, label, scope: 'env' as const, kind: 'secret', required });
+const demoGateways: DemoGateway[] = [
+  { code: 'esewa', name: 'eSewa', region: 'nepal', currencies: ['NPR'], description: 'eSewa wallet — ePay v2.', enabled: true, environment: 'sandbox', ready: true, fields: [{ key: 'productCode', label: 'Merchant / product code', scope: 'env', kind: 'text', required: true }, secretField('secretKey', 'Secret key')] },
+  { code: 'khalti', name: 'Khalti', region: 'nepal', currencies: ['NPR'], description: 'Khalti ePayment (KPG-2).', enabled: true, environment: 'sandbox', ready: true, fields: [{ key: 'publicKey', label: 'Public key', scope: 'env', kind: 'text' }, secretField('secretKey', 'Secret key')] },
+  { code: 'connectips', name: 'ConnectIPS', region: 'nepal', currencies: ['NPR'], description: 'NCHL ConnectIPS — direct bank debit.', enabled: false, environment: 'sandbox', ready: false, fields: [{ key: 'merchantId', label: 'Merchant ID', scope: 'env', kind: 'text', required: true }, { key: 'appId', label: 'App ID', scope: 'env', kind: 'text', required: true }, { key: 'appName', label: 'App name', scope: 'env', kind: 'text', required: true }, secretField('password', 'API password'), secretField('privateKey', 'Signing private key (PEM)')] },
+  { code: 'stripe', name: 'Stripe', region: 'international', currencies: ['USD'], description: 'Stripe Checkout — international cards and wallets.', enabled: false, environment: 'sandbox', ready: false, fields: [{ key: 'publishableKey', label: 'Publishable key', scope: 'env', kind: 'text' }, secretField('secretKey', 'Secret key'), secretField('webhookSecret', 'Webhook signing secret', false)] },
+  { code: 'paypal', name: 'PayPal', region: 'international', currencies: ['USD'], description: 'PayPal Orders v2.', enabled: false, environment: 'sandbox', ready: false, fields: [{ key: 'clientId', label: 'Client ID', scope: 'env', kind: 'text', required: true }, secretField('clientSecret', 'Client secret'), { key: 'webhookId', label: 'Webhook ID', scope: 'env', kind: 'text' }] },
+  { code: 'bankcard', name: 'Bank Card', region: 'international', currencies: ['USD'], description: 'Debit / credit card on a card-only hosted page.', enabled: false, environment: 'sandbox', ready: false, fields: [{ key: 'networks', label: 'Accepted card networks', scope: 'common', kind: 'multiselect', options: [{ value: 'visa', label: 'Visa' }, { value: 'mastercard', label: 'Mastercard' }] }] },
+];
+function gatewayView(g: DemoGateway) {
+  const envView = () => ({ fields: Object.fromEntries(g.fields.filter((f) => f.scope === 'env').map((f) => [f.key, { value: f.kind === 'secret' ? null : g.ready ? 'DEMO' : '', set: g.ready }])), missing: g.ready ? [] : g.fields.filter((f) => f.required && f.scope === 'env').map((f) => f.key) });
+  const missing = envView().missing;
+  const state = !g.enabled ? 'DISABLED' : missing.length ? 'INCOMPLETE' : g.environment === 'production' ? 'LIVE' : 'TEST';
+  return { ...g, envLabels: { sandbox: 'Sandbox', production: 'Production' }, state, warnings: [], source: 'db', sharesCredentialsWith: g.code === 'bankcard' ? 'stripe' : null, docsUrl: null, registerUrls: [], common: { networks: ['visa', 'mastercard'] }, sandbox: envView(), production: { fields: envView().fields, missing: envView().missing }, updatedAt: null, updatedBy: null };
+}
+
 const routes: [string, RegExp, H][] = [
   ['GET', /^\/auth\/me$/, () => ({ admin: demoAdmin })],
   ['POST', /^\/auth\/login$/, () => ({ admin: demoAdmin })],
@@ -660,12 +687,30 @@ const routes: [string, RegExp, H][] = [
       paymentGateways: [
         { code: 'esewa', name: 'eSewa', configured: true, environment: 'sandbox' },
         { code: 'khalti', name: 'Khalti', configured: true, environment: 'sandbox' },
-        { code: 'connectips', name: 'connectIPS', configured: false, environment: 'sandbox' },
+        { code: 'connectips', name: 'ConnectIPS', configured: false, environment: 'sandbox' },
+        { code: 'stripe', name: 'Stripe', configured: false, environment: 'sandbox' },
+        { code: 'paypal', name: 'PayPal', configured: false, environment: 'sandbox' },
+        { code: 'bankcard', name: 'Bank Card', configured: false, environment: 'sandbox' },
       ],
       email: { configured: true },
       jobs: { enabled: true, intervalSeconds: 60 },
       pricing: { commissionAdult: 125, commissionChild: 85, serviceFeePerPax: 150, gstSectors: '' },
     }),
+  ],
+  ['GET', /^\/payment-gateways$/, () => ({ gateways: demoGateways.map(gatewayView), simulatedGateway: false })],
+  [
+    'PUT',
+    /^\/payment-gateways\/(\w+)$/,
+    (m, _q, body) => {
+      const g = demoGateways.find((x) => x.code === m[1]);
+      if (!g) throw new ApiError(404, 'NOT_FOUND', 'Unknown payment gateway');
+      const b = body as { enabled?: boolean; environment?: 'sandbox' | 'production' };
+      if (b.enabled && !g.ready) throw new ApiError(400, 'VALIDATION_ERROR', `Cannot enable ${g.name} until sandbox credentials are complete`, { fields: { 'sandbox.secretKey': 'Required' } });
+      if (b.enabled !== undefined) g.enabled = b.enabled;
+      if (b.environment) g.environment = b.environment;
+      toast('Demo: gateway settings change only this preview copy — no credentials are stored.');
+      return { gateway: gatewayView(g) };
+    },
   ],
   ['POST', /^\/system\/(sync-airports|run-jobs)$/, (m) => (toast(`Demo: “${m[1]}” simulated — no job was run.`), { ok: true, demo: true })],
   ['GET', /^\/users$/, () => ({ users: staff })],

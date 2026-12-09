@@ -33,6 +33,8 @@ export function createApp(ctx: AppContext) {
     app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
   }
   // The CMS management API parses its own (larger) bodies: rich text and image uploads.
+  // Provider webhooks are signed over the exact bytes sent, so they keep the raw body.
+  app.use('/api/payments/webhook', express.raw({ type: '*/*', limit: '200kb' }));
   const json = express.json({ limit: '100kb' });
   app.use((req, res, next) => (req.path.startsWith('/api/cms/admin') ? next() : json(req, res, next)));
   app.use(express.urlencoded({ extended: false, limit: '10kb' }));
@@ -42,7 +44,7 @@ export function createApp(ctx: AppContext) {
     next();
   });
   app.use('/api', limiter(60_000, 300));
-  app.use('/api', requireAppHeader([/^\/payments\/dev\//]));
+  app.use('/api', requireAppHeader([/^\/payments\/dev\//, /^\/payments\/webhook\//]));
   app.use('/api', optionalCustomer);
   app.use('/api/admin', adminRoutes());
   app.use('/api/cms/admin', cmsAdminRoutes());

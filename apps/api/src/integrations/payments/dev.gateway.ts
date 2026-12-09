@@ -17,10 +17,14 @@ import type {
 export class DevGateway implements IPaymentGateway {
   readonly code = 'dev';
   readonly displayName = 'Test payment (development only)';
+  readonly currencies = ['NPR', 'USD'] as const;
   private readonly outcomes = new Map<string, { status: 'SUCCESS' | 'FAILED'; amount: number }>();
 
   constructor(private readonly cfg: Env) {}
 
+  hasCredentials() {
+    return this.isConfigured();
+  }
   isConfigured() {
     return this.cfg.DEV_PAYMENT_GATEWAY_ENABLED && this.cfg.NODE_ENV !== 'production';
   }
@@ -32,8 +36,10 @@ export class DevGateway implements IPaymentGateway {
     if (!this.isConfigured()) throw new AppError('PAYMENT_GATEWAY_NOT_CONFIGURED', 'Dev gateway disabled');
     const url = new URL(`${this.cfg.PUBLIC_API_URL}/api/payments/dev/checkout/${encodeURIComponent(i.merchantReference)}`);
     url.searchParams.set('amount', String(i.amount));
+    url.searchParams.set('currency', i.currency);
     url.searchParams.set('success', i.successUrl);
     url.searchParams.set('failure', i.failureUrl);
+    url.searchParams.set('cancel', i.cancelUrl);
     return { kind: 'redirect', url: url.toString(), gatewayReference: `DEV-${i.merchantReference}` };
   }
 

@@ -12,7 +12,7 @@ interface Detail {
   booking: BookingSummary;
   internal: { id: string; provider: string; providerTransactionId: string; netFareTotal: number; serviceFeeTotal: number; ticketingAttempts: number; reconcileAttempts: number; lastError: string | null; updatedAt: string };
   history: { id: string; fromStatus: string | null; toStatus: string; actorType: string; actorId: string | null; reason: string | null; createdAt: string }[];
-  payments: { id: string; gateway: string; merchantReference: string; gatewayReference: string | null; status: string; amount: number; verifiedAmount: number | null; failureReason: string | null; createdAt: string; verifiedAt: string | null; events: { id: string; type: string; payload: unknown; createdAt: string }[] }[];
+  payments: { id: string; gateway: string; merchantReference: string; gatewayReference: string | null; status: string; amount: number; currency?: string; verifiedAmount: number | null; failureReason: string | null; createdAt: string; verifiedAt: string | null; events: { id: string; type: string; payload: unknown; createdAt: string }[] }[];
   reservations: { id: string; status: string; pnr: string | null; providerReference: string | null; holdExpiresAt: string | null; expirySource: string | null; createdAt: string }[];
   apiCalls: { id: string; provider: string; operation: string; outcome: string; responseStatus: number | null; durationMs: number | null; createdAt: string; requestBody: unknown; responseBody: unknown; errorMessage: string | null }[];
   notifications: { id: string; template: string; status: string; recipient: string; createdAt: string; error: string | null }[];
@@ -72,9 +72,9 @@ export function BookingDetailPage() {
         }
       />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <StatCard label="Customer total" value={npr(b.totalAmount)} />
-        <StatCard label="Net fare (airline)" value={npr(d.internal.netFareTotal)} tone="info" />
-        <StatCard label="Service fee" value={npr(d.internal.serviceFeeTotal)} tone="success" />
+        <StatCard label="Customer total" value={npr(b.totalAmount, b.currency)} />
+        <StatCard label="Net fare (airline)" value={npr(d.internal.netFareTotal, b.currency)} tone="info" />
+        <StatCard label="Service fee" value={npr(d.internal.serviceFeeTotal, b.currency)} tone="success" />
         <StatCard label="Payment" value={<Status s={paymentOf({ ...(b as any), segments: [], adults: 0, children: 0, contactName: '' })} />} hint={paid ? `${paid.gateway} · ${dt(paid.verifiedAt)}` : 'No verified payment'} />
         <StatCard label="Ticket" value={<Status s={ticketOf({ ...(b as any), segments: [], adults: 0, children: 0, contactName: '' })} />} hint={`${d.internal.ticketingAttempts} issue attempt(s)`} />
       </div>
@@ -103,7 +103,7 @@ export function BookingDetailPage() {
             <p className="text-sm font-semibold text-marigold-700">Customer requested cancellation — process with Buddha Air (no API), then record the outcome:</p>
             <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Resolution note (airline reference, fare rule applied…)" className="w-full rounded-lg border border-line p-2 text-sm" rows={2} />
             <div className="flex flex-wrap items-center gap-2">
-              <input value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} placeholder="Refund NPR (optional)" inputMode="decimal" className="h-9 w-48 rounded-lg border border-line px-2 text-sm" />
+              <input value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} placeholder={`Refund ${b.currency} (optional)`} inputMode="decimal" className="h-9 w-48 rounded-lg border border-line px-2 text-sm" />
               <Btn disabled={note.trim().length < 3} loading={busy === 'Approve cancellation'} onClick={() => act('Approve cancellation', `/bookings/${b.reference}/cancellation`, { approve: true, note, refundAmount: refundAmount ? Number(refundAmount) : undefined })}>
                 Approve
               </Btn>
@@ -124,11 +124,11 @@ export function BookingDetailPage() {
             <dt className="text-ink-soft">Airline transaction_id</dt>
             <dd className="font-mono text-xs">{d.internal.providerTransactionId}</dd>
             <dt className="text-ink-soft">Customer total</dt>
-            <dd className="tabular">{npr(b.totalAmount)}</dd>
+            <dd className="tabular">{npr(b.totalAmount, b.currency)}</dd>
             <dt className="text-ink-soft">Net fare (airline)</dt>
-            <dd className="tabular">{npr(d.internal.netFareTotal)}</dd>
+            <dd className="tabular">{npr(d.internal.netFareTotal, b.currency)}</dd>
             <dt className="text-ink-soft">Service fee</dt>
-            <dd className="tabular">{npr(d.internal.serviceFeeTotal)}</dd>
+            <dd className="tabular">{npr(d.internal.serviceFeeTotal, b.currency)}</dd>
             <dt className="text-ink-soft">Hold expires</dt>
             <dd>{dt(b.holdExpiresAt)}</dd>
             <dt className="text-ink-soft">Issue attempts / lookups</dt>
@@ -199,7 +199,7 @@ export function BookingDetailPage() {
                 <span className="font-mono text-xs">{p.merchantReference}</span>
                 <span className="font-mono text-xs text-ink-soft">gw: {p.gatewayReference ?? '—'}</span>
                 <span className="tabular">
-                  {npr(p.amount)} {p.verifiedAmount != null && `(verified ${npr(p.verifiedAmount)})`}
+                  {npr(p.amount, p.currency)} {p.verifiedAmount != null && `(verified ${npr(p.verifiedAmount, p.currency)})`}
                 </span>
                 <span className="text-xs text-ink-faint">{dt(p.createdAt)}</span>
               </div>
@@ -233,7 +233,7 @@ export function BookingDetailPage() {
           ))}
         </Panel>
         <Panel title="Cancellations & refunds">
-          {[...d.cancellations.map((c) => `Cancellation ${c.status}: ${c.reason ?? ''} ${c.resolutionNote ? `— ${c.resolutionNote}` : ''}`), ...d.refunds.map((r) => `Refund ${r.status}: ${npr(r.amount)} ${r.gatewayReference ?? ''}`)].map((t) => (
+          {[...d.cancellations.map((c) => `Cancellation ${c.status}: ${c.reason ?? ''} ${c.resolutionNote ? `— ${c.resolutionNote}` : ''}`), ...d.refunds.map((r) => `Refund ${r.status}: ${npr(r.amount, b.currency)} ${r.gatewayReference ?? ''}`)].map((t) => (
             <p key={t} className="text-sm">
               {t}
             </p>

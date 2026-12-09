@@ -39,7 +39,7 @@ async function request<T>(method: string, url: string, body?: unknown, headers: 
 
 export interface Meta {
   airlines: { code: string; airlineCode: string; name: string; configured: boolean; environment: string; capabilities: ProviderCapabilities }[];
-  paymentMethods: { code: string; name: string; environment: string }[];
+  paymentMethods: { code: string; name: string; environment: string; currencies?: string[]; networks?: string[] }[];
   nonProduction: boolean;
 }
 

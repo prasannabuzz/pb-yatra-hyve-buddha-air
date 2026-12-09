@@ -27,6 +27,9 @@ export interface ProviderFare {
   psc: number;
   /** Tax treatment if the airline states it; otherwise decided by sector config. */
   taxRegime: 'VAT' | 'GST' | null;
+  /** What the airline itself quoted (in the offer currency) — kept to cross-check our own Net Fare maths. */
+  airlineNetFare?: number | null;
+  airlineCommission?: number | null;
 }
 
 export interface FlightOffer {

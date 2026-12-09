@@ -22,7 +22,7 @@ export interface ProviderCapabilities {
   transactionLookup: boolean;
 }
 
-/** Fare components per passenger, all amounts in NPR (2 decimals). */
+/** Fare components per passenger, all amounts in the offer's currency (NPR or USD, 2 decimals). */
 export interface FareBreakdown {
   paxType: 'ADULT' | 'CHILD';
   count: number;
@@ -127,6 +127,7 @@ export interface BookingSummary {
     gateway: string;
     status: PaymentStatus;
     amount: number;
+    currency: string;
     reference: string;
     createdAt: string;
     verifiedAt: string | null;

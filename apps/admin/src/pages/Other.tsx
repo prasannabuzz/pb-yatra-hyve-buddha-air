@@ -35,8 +35,8 @@ export function PaymentsPage() {
               <td className="px-3 py-2">
                 <Status s={p.status} />
               </td>
-              <td className="px-3 py-2 tabular">{npr(p.amount)}</td>
-              <td className="px-3 py-2 tabular">{npr(p.verifiedAmount)}</td>
+              <td className="px-3 py-2 tabular">{npr(p.amount, (p as { currency?: string }).currency)}</td>
+              <td className="px-3 py-2 tabular">{npr(p.verifiedAmount, (p as { currency?: string }).currency)}</td>
               <td className="px-3 py-2 font-mono text-xs">{p.merchantReference}</td>
               <td className="px-3 py-2 font-mono text-xs">{p.gatewayReference ?? '—'}</td>
               <td className="px-3 py-2 text-xs">{dt(p.createdAt)}</td>

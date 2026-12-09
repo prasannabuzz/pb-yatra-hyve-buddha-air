@@ -13,6 +13,9 @@ export interface Dash {
   revenue: {
     today: { gross: number; count: number };
     last30Days: { gross: number; count: number };
+    /** Foreign-national payments are taken in USD and never added to the NPR figures. */
+    usdToday?: { gross: number; count: number };
+    usd30Days?: { gross: number; count: number };
     ticketedNetFare30d: number;
     serviceFees30d: number;
     daily: { day: string; amount: number; count: number }[];
@@ -28,6 +31,7 @@ export interface BookingRow {
   pnr: string | null;
   contactName: string;
   totalAmount: number;
+  currency?: string;
   createdAt: string;
   adults: number;
   children: number;
@@ -159,6 +163,7 @@ export function DashboardPage() {
               ['30 days', npr(dash.revenue.last30Days.gross)],
               ['Net fare owed to airline (30d)', npr(dash.revenue.ticketedNetFare30d)],
               ['eYatra service fees (30d)', npr(dash.revenue.serviceFees30d)],
+              ...(dash.revenue.usd30Days?.count ? [['Foreign nationals · USD (30d)', npr(dash.revenue.usd30Days.gross, 'USD')]] : []),
             ].map(([k, v]) => (
               <div key={k} className="rounded-lg bg-cloud p-3 ring-1 ring-line">
                 <dt className="text-[11px] font-semibold text-ink-faint">{k}</dt>
@@ -183,7 +188,7 @@ export function DashboardPage() {
                 { key: 'ref', label: 'Booking', hideOnCard: true, render: (r) => <Link to={`/bookings/${r.reference}`} className="font-bold text-brand-700">{r.reference}</Link> },
                 { key: 'cust', label: 'Customer', render: (r) => r.contactName },
                 { key: 'route', label: 'Route', render: (r) => (r.segments[0] ? `${r.segments[0].origin} → ${r.segments[0].destination}` : '—') },
-                { key: 'amt', label: 'Amount', className: 'text-right', render: (r) => <span className="tabular">{npr(r.totalAmount)}</span> },
+                { key: 'amt', label: 'Amount', className: 'text-right', render: (r) => <span className="tabular">{npr(r.totalAmount, r.currency)}</span> },
                 { key: 'st', label: 'Status', render: (r) => <Status s={r.status} /> },
                 { key: 'at', label: 'Created', render: (r) => <span className="text-ink-faint">{ago(r.createdAt)}</span> },
               ]}
@@ -208,7 +213,7 @@ export function DashboardPage() {
                       {p.gateway} · {d(p.createdAt)} · {ago(p.createdAt)}
                     </span>
                   </span>
-                  <span className="font-bold tabular text-ink">{npr(p.verifiedAmount ?? p.amount)}</span>
+                  <span className="font-bold tabular text-ink">{npr(p.verifiedAmount ?? p.amount, p.currency)}</span>
                   <Status s={p.status} />
                 </li>
               ))}

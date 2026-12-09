@@ -7,7 +7,7 @@ const MUTED = '#5B6676';
 
 const fmtDate = (d: string) =>
   new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
-const npr = (n: number) => `NPR ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (n: number, currency: string) => `${currency} ${n.toLocaleString(currency === 'NPR' ? 'en-IN' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Printable e-ticket generated ONLY from airline-confirmed booking data (status TICKETED). */
 export function renderETicket(b: BookingSummary): Promise<Buffer> {
@@ -71,10 +71,10 @@ export function renderETicket(b: BookingSummary): Promise<Buffer> {
     y += 20;
     doc.font('Helvetica').fontSize(10);
     for (const f of b.fareBreakdown) {
-      doc.text(`${f.paxType} × ${f.count}`, 48, y).text(npr(f.totalPerPax * f.count), 347, y, { width: 200, align: 'right' });
+      doc.text(`${f.paxType} × ${f.count}`, 48, y).text(money(f.totalPerPax * f.count, b.currency), 347, y, { width: 200, align: 'right' });
       y += 14;
       doc.fill(MUTED).fontSize(8).text(
-        `Fare ${npr(f.fareCharge)} · Surcharge ${npr(f.surcharge)}${f.commission ? ` · Discount −${npr(f.commission)}` : ''} · VAT ${npr(f.vat)}${f.gst ? ` · GST ${npr(f.gst)}` : ''} · PSC ${npr(f.psc)}${f.serviceFee ? ` · Service fee ${npr(f.serviceFee)}` : ''} (per passenger)`,
+        `Fare ${money(f.fareCharge, b.currency)} · Surcharge ${money(f.surcharge, b.currency)}${f.commission ? ` · Discount −${money(f.commission, b.currency)}` : ''} · VAT ${money(f.vat, b.currency)}${f.gst ? ` · GST ${money(f.gst, b.currency)}` : ''} · PSC ${money(f.psc, b.currency)}${f.serviceFee ? ` · Service fee ${money(f.serviceFee, b.currency)}` : ''} (per passenger)`,
         48,
         y,
         { width: 499 },
@@ -82,7 +82,7 @@ export function renderETicket(b: BookingSummary): Promise<Buffer> {
       doc.fill(INK).fontSize(10);
       y += 20;
     }
-    doc.font('Helvetica-Bold').text('Total paid', 48, y).text(npr(b.totalAmount), 347, y, { width: 200, align: 'right' });
+    doc.font('Helvetica-Bold').text('Total paid', 48, y).text(money(b.totalAmount, b.currency), 347, y, { width: 200, align: 'right' });
     y += 30;
 
     doc.font('Helvetica-Bold').fontSize(10).text('Contact', 48, y);

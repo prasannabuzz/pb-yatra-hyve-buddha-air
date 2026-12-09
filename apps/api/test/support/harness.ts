@@ -35,6 +35,7 @@ export async function createHarness(envOverrides: Record<string, string> = {}) {
   resetAirportCache();
   const mailer = new MemoryMailer();
   const ctx: AppContext = buildContext(env, { mailer });
+  await ctx.payments.settings.load();
   const app = createApp(ctx);
   const agent = supertest.agent(app);
   return {

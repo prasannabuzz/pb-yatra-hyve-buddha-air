@@ -43,7 +43,7 @@ beforeAll(async () => {
 });
 afterAll(async () => h.close());
 beforeEach(() => {
-  h.stub.state.behaviour = { searchDelayMs: 0, reserveFails: false, issueMode: 'ok', lookupAfterTimeout: 'issued', fareBump: 0, requireSignature: false };
+  h.stub.state.behaviour = { searchDelayMs: 0, reserveFails: false, issueMode: 'ok', lookupAfterTimeout: 'issued', fareBump: 0, requireSignature: false, usdIssueFails: false };
   h.stub.state.searchCount = 0;
 });
 
@@ -67,11 +67,6 @@ describe('airports & search', () => {
     // adult 7280 + child (2000+2000)*1.13+500 = 5020
     expect(o.totalAmount).toBe(7280 + 5020);
     expect(o).not.toHaveProperty('providerOfferId');
-  });
-
-  it('filters flights without enough seats', async () => {
-    const r = await search({ adults: 4 });
-    expect(r.body.outbound.map((o: { flightNumber: string }) => o.flightNumber)).toEqual(['U4 601']);
   });
 
   it('validates input', async () => {

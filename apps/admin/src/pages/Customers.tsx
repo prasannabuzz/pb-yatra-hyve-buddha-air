@@ -18,6 +18,7 @@ interface CustomerRow {
   bookings: number;
   ticketed: number;
   totalSpent: number;
+  totalSpentUsd?: number;
   lastBookingAt: string | null;
   favouriteRoute?: string | null;
 }
@@ -78,7 +79,7 @@ export function CustomersPage() {
                 { key: 'type', label: 'Type', render: (c) => <Tag tone={c.registered ? 'brand' : 'neutral'}>{c.registered ? 'Registered' : 'Guest'}</Tag> },
                 { key: 'b', label: 'Bookings', className: 'text-center', sort: (c) => c.bookings, render: (c) => <span className="font-bold tabular">{c.bookings}</span> },
                 { key: 'route', label: 'Top route', render: (c) => c.favouriteRoute ?? '—' },
-                { key: 'spent', label: 'Lifetime value', className: 'text-right', sort: (c) => c.totalSpent, render: (c) => <span className="font-semibold tabular">{npr(c.totalSpent)}</span> },
+                { key: 'spent', label: 'Lifetime value', className: 'text-right', sort: (c) => c.totalSpent, render: (c) => <span className="font-semibold tabular">{c.totalSpent > 0 || !c.totalSpentUsd ? npr(c.totalSpent) : ''}{c.totalSpentUsd ? <>{c.totalSpent > 0 ? ' + ' : ''}{npr(c.totalSpentUsd, 'USD')}</> : null}</span> },
                 { key: 'last', label: 'Last booking', sort: (c) => c.lastBookingAt ?? '', render: (c) => <span className="text-ink-soft">{c.lastBookingAt ? ago(c.lastBookingAt) : 'No bookings yet'}</span> },
               ]}
             />
@@ -136,7 +137,7 @@ export function CustomerDetailPage() {
           <div className="grid grid-cols-2 gap-3">
             <StatCard label="Bookings" value={c.bookings} />
             <StatCard label="Ticketed" value={c.ticketed} tone="success" />
-            <StatCard label="Lifetime value" value={npr(c.totalSpent)} />
+            <StatCard label="Lifetime value" value={c.totalSpentUsd ? [c.totalSpent > 0 ? npr(c.totalSpent) : '', npr(c.totalSpentUsd, 'USD')].filter(Boolean).join(' + ') : npr(c.totalSpent)} />
             <StatCard label="Top route" value={<span className="text-lg">{c.favouriteRoute ?? '—'}</span>} />
           </div>
           <Panel title="Customer activity">

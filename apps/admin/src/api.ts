@@ -1,5 +1,6 @@
+import { formatMoney } from '@eyatra/shared';
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(readonly status: number, readonly code: string, message: string, readonly details?: any) {
     super(message);
   }
 }
@@ -21,15 +22,17 @@ export async function api<T = any>(method: string, url: string, body?: unknown):
   const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
   if (!res.ok) {
     if (res.status === 401 && !url.startsWith('/auth/')) window.dispatchEvent(new Event('admin:unauthorized'));
-    throw new ApiError(res.status, json?.error?.code ?? 'ERROR', json?.error?.message ?? 'Request failed');
+    throw new ApiError(res.status, json?.error?.code ?? 'ERROR', json?.error?.message ?? 'Request failed', json?.error?.details);
   }
   return json as T;
 }
 
 export const get = <T = any>(u: string) => api<T>('GET', u);
 export const post = <T = any>(u: string, b: unknown = {}) => api<T>('POST', u, b);
+export const put = <T = any>(u: string, b: unknown = {}) => api<T>('PUT', u, b);
 
-export const npr = (n: number | null | undefined) => (n == null ? '—' : `NPR ${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`);
+/** Money in its own currency (NPR by default). NPR and USD are never summed or converted. */
+export const npr = (n: number | null | undefined, currency: string = 'NPR') => (n == null ? '—' : formatMoney(Number(n), currency));
 export const nprCompact = (n: number | null | undefined) => {
   if (n == null) return '—';
   if (Math.abs(n) >= 1e7) return `NPR ${(n / 1e7).toFixed(2)} Cr`;

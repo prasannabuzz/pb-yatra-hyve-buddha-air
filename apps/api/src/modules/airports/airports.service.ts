@@ -1,4 +1,4 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, notInArray, sql } from 'drizzle-orm';
 import type { Airport } from '@eyatra/shared';
 import type { AppContext } from '../../context';
 import { db, schema } from '../../db/client';
@@ -14,6 +14,11 @@ export async function syncAirports(ctx: AppContext): Promise<{ synced: number; e
   for (const p of ctx.airlines.configured()) {
     try {
       const sectors = await p.getSectors();
+      // Airports this provider no longer lists (or never should have) stop being offered.
+      await db()
+        .update(schema.airports)
+        .set({ isActive: false })
+        .where(and(sql`${p.code} = any(${schema.airports.providers})`, notInArray(schema.airports.code, sectors.map((s) => s.code))));
       for (const s of sectors) {
         await db()
           .insert(schema.airports)

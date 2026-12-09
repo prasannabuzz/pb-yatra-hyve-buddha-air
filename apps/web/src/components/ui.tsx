@@ -267,3 +267,17 @@ export function Stepper({ current, className }: { current: 0 | 1 | 2 | 3 | 4; cl
     </nav>
   );
 }
+
+/** Green page-title band shown directly under the main navigation. `overlap` leaves room for a card that pulls up into it. */
+export function PageHeader({ eyebrow, title, subtitle, overlap, children }: { eyebrow: string; title: string; subtitle?: string; overlap?: boolean; children?: ReactNode }) {
+  return (
+    <section className="bg-brand-900">
+      <div className={cx('mx-auto max-w-5xl px-4 pt-12 text-center sm:px-6', overlap ? 'pb-24' : 'pb-12')}>
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-marigold-300">{eyebrow}</p>
+        <h1 className="mt-2 text-3xl font-extrabold text-white sm:text-4xl">{title}</h1>
+        {subtitle && <p className="mx-auto mt-2 max-w-lg text-brand-200">{subtitle}</p>}
+        {children}
+      </div>
+    </section>
+  );
+}

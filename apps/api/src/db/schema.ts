@@ -295,6 +295,22 @@ export const payments = pgTable(
   ],
 );
 
+/**
+ * Admin-managed payment gateway configuration (one row per gateway). Non-secret values live in `config`
+ * ({common, sandbox, production}); secrets live encrypted in `secrets` ({sandbox, production}).
+ * Secrets are never returned by any API — only whether they are set.
+ */
+export const paymentGatewaySettings = pgTable('payment_gateway_settings', {
+  code: varchar('code', { length: 20 }).primaryKey(),
+  enabled: boolean('enabled').notNull().default(false),
+  environment: varchar('environment', { length: 12 }).notNull().default('sandbox'),
+  config: jsonb('config').notNull().default({}),
+  secrets: jsonb('secrets').notNull().default({}),
+  updatedBy: varchar('updated_by', { length: 60 }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 export const paymentEvents = pgTable(
   'payment_events',
   {

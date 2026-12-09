@@ -19,10 +19,11 @@ import { listAirports } from '../modules/airports/airports.service';
 import { cancelBooking, createBooking, reserveBooking } from '../modules/bookings/booking.service';
 import { getBookingByRef, toSummary, type BookingRow } from '../modules/bookings/booking-view';
 import { contactSchema, passengerSchema } from '../modules/bookings/passenger-validation';
-import { handleCallback, initiatePayment, verifyLatestForBooking } from '../modules/payments/payment.service';
+import { handleCallback, handleFixedReturn, handleWebhook, initiatePayment, verifyLatestForBooking } from '../modules/payments/payment.service';
 import { searchFlights } from '../modules/search/search.service';
 import { renderETicket } from '../modules/tickets/eticket-pdf';
 import { DevGateway } from '../integrations/payments/dev.gateway';
+import { BankCardGateway } from '../integrations/payments/stripe.gateway';
 
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const CODE = z.string().trim().toUpperCase().regex(/^[A-Z]{3,4}$/);
@@ -35,8 +36,8 @@ const searchSchema = z
     returnDate: ISO_DATE.nullish(),
     tripType: z.enum(['ONE_WAY', 'ROUND_TRIP']),
     nationality: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).default('NP'),
-    adults: z.coerce.number().int().min(1).max(9),
-    children: z.coerce.number().int().min(0).max(9).default(0),
+    adults: z.coerce.number().int().min(1).max(8),
+    children: z.coerce.number().int().min(0).max(7).default(0),
     infants: z.coerce.number().int().min(0).max(9).default(0),
   })
   .superRefine((v, ctx) => {
@@ -47,14 +48,15 @@ const searchSchema = z
       if (!v.returnDate) ctx.addIssue({ code: 'custom', path: ['returnDate'], message: 'Return date is required' });
       else if (v.returnDate < v.departureDate) ctx.addIssue({ code: 'custom', path: ['returnDate'], message: 'Return must be after departure' });
     }
-    if (v.adults + v.children > 9) ctx.addIssue({ code: 'custom', path: ['adults'], message: 'Maximum 9 passengers per booking' });
+    // Buddha Air rejects more than 8 travellers per search ("Maximum number of travellers is 8").
+    if (v.adults + v.children > 8) ctx.addIssue({ code: 'custom', path: ['adults'], message: 'Maximum 8 passengers per booking' });
     if (v.infants > v.adults) ctx.addIssue({ code: 'custom', path: ['infants'], message: 'Each infant must travel with an adult' });
   });
 
 const createBookingSchema = z.object({
   outboundOfferId: z.string().uuid(),
   inboundOfferId: z.string().uuid().nullish(),
-  passengers: z.array(passengerSchema).min(1).max(9),
+  passengers: z.array(passengerSchema).min(1).max(8),
   contact: contactSchema,
 });
 
@@ -79,8 +81,9 @@ export function publicRoutes(): Router {
 
   r.get('/health', (req, res) => res.json({ ok: true }));
 
-  r.get('/meta', (req, res) => {
+  r.get('/meta', asyncHandler(async (req, res) => {
     const ctx = req.ctx;
+    await ctx.payments.refresh();
     res.json({
       airlines: ctx.airlines.all().map((p) => ({
         code: p.code,
@@ -90,10 +93,17 @@ export function publicRoutes(): Router {
         environment: p.environment(),
         capabilities: p.capabilities,
       })),
-      paymentMethods: ctx.payments.available().map((g) => ({ code: g.code, name: g.displayName, environment: g.environment() })),
+      // Only enabled + fully configured gateways, with display data only — never credentials.
+      paymentMethods: ctx.payments.available().map((g) => ({
+        code: g.code,
+        name: g.displayName,
+        environment: g.environment(),
+        currencies: g.currencies,
+        ...(g instanceof BankCardGateway ? { networks: g.networks() } : {}),
+      })),
       nonProduction: ctx.env.NODE_ENV !== 'production' || ctx.airlines.all().some((p) => p.environment() !== 'production'),
     });
-  });
+  }));
 
   r.get(
     '/airports',
@@ -285,6 +295,33 @@ export function publicRoutes(): Router {
     }),
   );
 
+  // Gateways that return to a fixed URL registered with the provider (ConnectIPS success / failure URLs).
+  r.get(
+    '/payments/return/:gateway/:outcome',
+    asyncHandler(async (req, res) => {
+      const outcome = req.params.outcome === 'failure' ? 'failure' : 'success';
+      let target: string;
+      try {
+        const out = await handleFixedReturn(req.ctx, String(req.params.gateway), outcome, req.query as Record<string, unknown>);
+        target = `${req.ctx.env.PUBLIC_WEB_URL}/booking/${out.bookingReference}?payment=${out.status.toLowerCase()}`;
+      } catch (e) {
+        if (!(e instanceof AppError)) throw e;
+        target = `${req.ctx.env.PUBLIC_WEB_URL}/manage?payment=error`;
+      }
+      res.redirect(303, target);
+    }),
+  );
+
+  // Provider webhooks (Stripe, PayPal). Signature-checked by the gateway; always answer 2xx once accepted.
+  r.post(
+    '/payments/webhook/:gateway',
+    asyncHandler(async (req, res) => {
+      const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+      const out = await handleWebhook(req.ctx, String(req.params.gateway), raw, req.headers);
+      res.json({ received: true, handled: out.handled });
+    }),
+  );
+
   // ---------------- simulated gateway (development only)
   r.get('/payments/dev/checkout/:merchantRef', (req, res) => {
     const dev = req.ctx.payments.all().find((g) => g.code === 'dev');
@@ -292,11 +329,12 @@ export function publicRoutes(): Router {
     const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     const ref = esc(String(req.params.merchantRef));
     const amount = esc(String(req.query.amount ?? ''));
+    const currency = /^[A-Z]{3}$/.test(String(req.query.currency)) ? String(req.query.currency) : 'NPR';
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'");
     res.send(`<!doctype html><html><head><meta name="viewport" content="width=device-width"><title>Test payment</title></head>
 <body style="font-family:system-ui;max-width:420px;margin:48px auto;padding:0 16px">
 <div style="background:#FFF4D6;border:1px solid #E7C35A;padding:12px;border-radius:8px;margin-bottom:16px"><b>Development test gateway</b><br/>No real money moves. Disabled in production.</div>
-<h2>Pay NPR ${amount}</h2><p>Payment reference ${ref}</p>
+<h2>Pay ${currency} ${amount}</h2><p>Payment reference ${ref}</p>
 <form method="post" action="/api/payments/dev/checkout/${ref}"><input type="hidden" name="outcome" value="SUCCESS"/><button style="padding:12px 20px;font-size:16px;width:100%;margin-bottom:8px">Simulate successful payment</button></form>
 <form method="post" action="/api/payments/dev/checkout/${ref}"><input type="hidden" name="outcome" value="FAILED"/><button style="padding:12px 20px;font-size:16px;width:100%">Simulate failed payment</button></form>
 </body></html>`);

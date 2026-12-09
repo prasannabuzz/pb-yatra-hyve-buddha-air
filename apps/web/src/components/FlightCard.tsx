@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Armchair, Check, ChevronDown, Luggage, Plane, ShieldCheck, ShieldX } from 'lucide-react';
 import type { FareBreakdown, PricedOffer } from '@eyatra/shared';
-import { AirlineMonogram, cx } from '@eyatra/ui';
-import { fmtDuration, npr } from '../lib/format';
+import { cx } from '@eyatra/ui';
+import { AirlineLogo } from './AirlineLogo';
+import { fmtDuration, money } from '../lib/format';
 import { Badge, Button } from './ui';
 
 export function AirlineMark({ code }: { code: string }) {
-  return <AirlineMonogram code={code} />;
+  return <AirlineLogo code={code} />;
 }
 
 /** Base fare vs taxes & charges for a whole offer. */
@@ -15,7 +16,8 @@ export function fareSplit(breakdown: FareBreakdown[], total: number) {
   return { base, taxes: Math.round((total - base) * 100) / 100 };
 }
 
-export function FareTable({ breakdown, total }: { breakdown: FareBreakdown[]; total: number }) {
+export function FareTable({ breakdown, total, currency = 'NPR' }: { breakdown: FareBreakdown[]; total: number; currency?: string }) {
+  const npr = (n: number) => money(n, currency);
   const rows: [string, keyof FareBreakdown][] = [
     ['Base fare', 'fareCharge'],
     ['Fuel surcharge', 'surcharge'],
@@ -61,6 +63,7 @@ export function FareTable({ breakdown, total }: { breakdown: FareBreakdown[]; to
 
 export function FlightCard({ offer, selected, onSelect, paxCount }: { offer: PricedOffer; selected: boolean; onSelect: () => void; paxCount: number }) {
   const [open, setOpen] = useState(false);
+  const npr = (n: number) => money(n, offer.currency);
   const duration = fmtDuration(offer.durationMinutes);
   const fewSeats = offer.seatsAvailable !== null && offer.seatsAvailable <= 5;
   const adult = offer.breakdown.find((b) => b.paxType === 'ADULT');
@@ -71,7 +74,7 @@ export function FlightCard({ offer, selected, onSelect, paxCount }: { offer: Pri
       <div className="grid gap-4 p-4 sm:grid-cols-[1fr_auto] sm:gap-6 sm:p-5">
         <div className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <AirlineMonogram code={offer.airlineCode} />
+            <AirlineLogo code={offer.airlineCode} />
             <div className="mr-auto min-w-0">
               <p className="font-bold text-ink">{offer.airlineName}</p>
               <p className="truncate text-xs text-ink-faint">
@@ -156,7 +159,7 @@ export function FlightCard({ offer, selected, onSelect, paxCount }: { offer: Pri
       </button>
       {open && (
         <div className="grid animate-fade-in gap-6 border-t border-line p-5 sm:grid-cols-2">
-          <FareTable breakdown={offer.breakdown} total={offer.totalAmount} />
+          <FareTable breakdown={offer.breakdown} total={offer.totalAmount} currency={offer.currency} />
           <div className="text-sm text-ink-soft">
             <p className="mb-2 font-bold text-ink">Fare rules</p>
             <ul className="space-y-2">

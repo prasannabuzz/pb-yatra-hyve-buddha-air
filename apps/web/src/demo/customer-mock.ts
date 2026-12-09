@@ -127,7 +127,7 @@ function seedBookings(): Record<string, DemoBooking> {
       })),
       contact: { name: `${pax[0][1]} ${pax[0][2]}`, email: 'demo@eyatra.test', phone: '9800000001' },
       payments: ticketed
-        ? [{ id: `${reference}-PAY`, gateway: 'esewa', status: 'SUCCESS', amount: fb.reduce((s, b) => s + b.totalPerPax * b.count, 0), reference: `DEMO-${reference}`, createdAt: new Date(Date.now() - 3 * 86400_000).toISOString(), verifiedAt: new Date(Date.now() - 3 * 86400_000 + 60_000).toISOString() }]
+        ? [{ id: `${reference}-PAY`, gateway: 'esewa', status: 'SUCCESS', currency: 'NPR', amount: fb.reduce((s, b) => s + b.totalPerPax * b.count, 0), reference: `DEMO-${reference}`, createdAt: new Date(Date.now() - 3 * 86400_000).toISOString(), verifiedAt: new Date(Date.now() - 3 * 86400_000 + 60_000).toISOString() }]
         : [],
       fareBreakdown: fb,
       cancellation: null,
@@ -274,9 +274,12 @@ const routes: [string, RegExp, Handler][] = [
     (): Meta => ({
       airlines: [{ code: 'buddha-air', airlineCode: 'U4', name: 'Buddha Air', configured: true, environment: 'demo', capabilities: CAPS }],
       paymentMethods: [
-        { code: 'esewa', name: 'eSewa', environment: 'demo' },
-        { code: 'khalti', name: 'Khalti', environment: 'demo' },
-        { code: 'connectips', name: 'connectIPS', environment: 'demo' },
+        { code: 'esewa', name: 'eSewa', environment: 'demo', currencies: ['NPR'] },
+        { code: 'khalti', name: 'Khalti', environment: 'demo', currencies: ['NPR'] },
+        { code: 'connectips', name: 'ConnectIPS', environment: 'demo', currencies: ['NPR'] },
+        { code: 'stripe', name: 'Stripe', environment: 'demo', currencies: ['USD'] },
+        { code: 'paypal', name: 'PayPal', environment: 'demo', currencies: ['USD'] },
+        { code: 'bankcard', name: 'Bank Card', environment: 'demo', currencies: ['USD'], networks: ['visa', 'mastercard'] },
       ],
       nonProduction: true,
     }),
@@ -384,7 +387,7 @@ const routes: [string, RegExp, Handler][] = [
       const b = getBooking(st, m[1]);
       if (!['RESERVED', 'PAYMENT_FAILED', 'PAYMENT_PENDING'].includes(b.status)) throw new ApiError(409, 'INVALID_STATE_TRANSITION', 'This booking cannot be paid now');
       const id = `${b.reference}-PAY${b.payments.length + 1}`;
-      b.payments.unshift({ id, gateway: body.gateway, status: 'PENDING', amount: b.totalAmount, reference: `DEMO-${code(8)}`, createdAt: new Date().toISOString(), verifiedAt: null });
+      b.payments.unshift({ id, gateway: body.gateway, status: 'PENDING', currency: 'NPR', amount: b.totalAmount, reference: `DEMO-${code(8)}`, createdAt: new Date().toISOString(), verifiedAt: null });
       setStatus(b, 'PAYMENT_PENDING');
       return { paymentId: id, initiation: { kind: 'redirect', url: `${CUSTOMER_PREVIEW_BASE}/pay/${b.reference}?gateway=${encodeURIComponent(body.gateway)}` } };
     },

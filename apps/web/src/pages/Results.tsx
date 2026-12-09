@@ -9,7 +9,7 @@ import { SearchForm } from '../components/SearchForm';
 import { Alert, Button, Card, EmptyState, Modal, Segmented, Skeleton, Stepper } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
-import { addDays, fmtDate, nepalToday, newIdempotencyKey, npr } from '../lib/format';
+import { addDays, fmtDate, money, nepalToday, newIdempotencyKey } from '../lib/format';
 import { queryToSearch, saveCheckout, searchToQuery } from '../lib/store';
 
 type SortKey = 'price' | 'time' | 'duration';
@@ -41,6 +41,7 @@ function applyFilters(offers: PricedOffer[], f: Filters, sort: SortKey) {
 }
 
 function FilterPanel({ offers, f, setF }: { offers: PricedOffer[]; f: Filters; setF: (f: Filters) => void }) {
+  const cur = offers[0]?.currency ?? 'NPR';
   const airlines = [...new Set(offers.map((o) => o.airlineName))];
   const prices = offers.map((o) => o.totalAmount);
   const min = prices.length ? Math.min(...prices) : 0;
@@ -65,10 +66,10 @@ function FilterPanel({ offers, f, setF }: { offers: PricedOffer[]; f: Filters; s
       </FilterGroup>
       {prices.length > 1 && max > min && (
         <FilterGroup title="Maximum price">
-          <input type="range" min={min} max={max} step={50} value={f.maxPrice ?? max} onChange={(e) => setF({ ...f, maxPrice: Number(e.target.value) >= max ? null : Number(e.target.value) })} className="w-full accent-brand-700" aria-label="Maximum total price" />
+          <input type="range" min={min} max={max} step={cur === 'NPR' ? 50 : 1} value={f.maxPrice ?? max} onChange={(e) => setF({ ...f, maxPrice: Number(e.target.value) >= max ? null : Number(e.target.value) })} className="w-full accent-brand-700" aria-label="Maximum total price" />
           <div className="mt-1 flex justify-between text-xs text-ink-faint">
-            <span>{npr(min)}</span>
-            <span className="font-bold text-ink">{npr(f.maxPrice ?? max)}</span>
+            <span>{money(min, cur)}</span>
+            <span className="font-bold text-ink">{money(f.maxPrice ?? max, cur)}</span>
           </div>
         </FilterGroup>
       )}
@@ -174,6 +175,7 @@ export function ResultsPage() {
   const legOffers = (leg === 'out' ? data?.outbound : data?.inbound) ?? [];
   const visible = applyFilters(legOffers, filters, sort);
   const activeFilters = filters.slots.length + (filters.refundableOnly ? 1 : 0) + (filters.airlines.length ? 1 : 0) + (filters.maxPrice !== null ? 1 : 0);
+  const cur = data?.outbound[0]?.currency ?? 'NPR';
   const cheapest = legOffers.length ? Math.min(...legOffers.map((o) => o.totalAmount)) : null;
 
   const changeDate = (d: string) => {
@@ -250,7 +252,7 @@ export function ResultsPage() {
                   <span className="block truncate font-extrabold text-ink">
                     {l === 'out' ? `${search.origin} → ${search.destination}` : `${search.destination} → ${search.origin}`} · {fmtDate(l === 'out' ? search.departureDate : search.returnDate!, { day: 'numeric', month: 'short' })}
                   </span>
-                  <span className={cx('block truncate text-xs', sel ? 'font-semibold text-emerald-700' : 'text-ink-faint')}>{sel ? `✓ ${sel.flightNumber} · ${sel.departureTime} · ${npr(sel.totalAmount)}` : 'Not selected yet'}</span>
+                  <span className={cx('block truncate text-xs', sel ? 'font-semibold text-emerald-700' : 'text-ink-faint')}>{sel ? `✓ ${sel.flightNumber} · ${sel.departureTime} · ${money(sel.totalAmount, sel.currency)}` : 'Not selected yet'}</span>
                 </button>
               );
             })}
@@ -291,7 +293,7 @@ export function ResultsPage() {
               <p className="text-sm text-ink-soft" aria-live="polite">
                 {loading ? 'Checking live seats with the airline…' : data ? (
                   <>
-                    <b className="text-ink">{visible.length}</b> of {legOffers.length} flights{cheapest !== null && <> · from <b className="text-ink">{npr(cheapest)}</b></>}
+                    <b className="text-ink">{visible.length}</b> of {legOffers.length} flights{cheapest !== null && <> · from <b className="text-ink">{money(cheapest, cur)}</b></>}
                   </>
                 ) : null}
               </p>
@@ -377,7 +379,7 @@ export function ResultsPage() {
                 {inb ? ` ⇄ ${inb.flightNumber} · ${inb.departureTime}` : round ? <span className="font-normal text-ink-faint"> · now choose your return</span> : ''}
               </p>
               <p className="text-ink-soft">
-                Total <span className="text-xl font-extrabold tabular text-brand-800">{npr(total)}</span> <span className="text-xs">for {pax} traveller{pax > 1 ? 's' : ''}, taxes incl.</span>
+                Total <span className="text-xl font-extrabold tabular text-brand-800">{money(total, cur)}</span> <span className="text-xs">for {pax} traveller{pax > 1 ? 's' : ''}, taxes incl.</span>
               </p>
             </div>
             <div className="flex gap-2">

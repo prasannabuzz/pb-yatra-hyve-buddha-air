@@ -13,17 +13,22 @@ export interface StoredOffer {
   query: SearchQuery;
 }
 
-export function pricingPolicy(ctx: AppContext): PricingPolicy {
+/** Commission and service fee are configured per currency — an NPR amount must never be applied to a USD fare. */
+export function pricingPolicy(ctx: AppContext, currency = 'NPR'): PricingPolicy {
+  const usd = currency.toUpperCase() === 'USD';
+  if (!usd && currency.toUpperCase() !== 'NPR') {
+    throw new AppError('PROVIDER_INVALID_RESPONSE', `Fares quoted in ${currency} are not supported`);
+  }
   return {
     gstSectors: ctx.env.BUDDHA_AIR_GST_SECTORS,
-    commissionAdult: ctx.env.FARE_COMMISSION_ADULT_NPR,
-    commissionChild: ctx.env.FARE_COMMISSION_CHILD_NPR,
-    serviceFeePerPax: ctx.env.PLATFORM_SERVICE_FEE_NPR,
+    commissionAdult: usd ? ctx.env.FARE_COMMISSION_ADULT_USD : ctx.env.FARE_COMMISSION_ADULT_NPR,
+    commissionChild: usd ? ctx.env.FARE_COMMISSION_CHILD_USD : ctx.env.FARE_COMMISSION_CHILD_NPR,
+    serviceFeePerPax: usd ? ctx.env.PLATFORM_SERVICE_FEE_USD : ctx.env.PLATFORM_SERVICE_FEE_NPR,
   };
 }
 
 export function toPriced(ctx: AppContext, offer: FlightOffer, q: SearchQuery, offerId: string, expiresAt: Date): PricedOffer {
-  const price = priceOffer(offer, { adults: q.adults, children: q.children }, pricingPolicy(ctx));
+  const price = priceOffer(offer, { adults: q.adults, children: q.children }, pricingPolicy(ctx, offer.currency));
   const conditions = [...offer.conditions];
   if (offer.refundable === false) conditions.push('Non-refundable fare.');
   if (offer.baggage) conditions.push(`Free baggage: ${offer.baggage}`);

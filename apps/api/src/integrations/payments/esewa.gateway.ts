@@ -1,10 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { Env } from '../../config/env';
-import { AppError } from '../../core/errors';
 import { httpRequest } from '../../core/http-client';
+import { ConfiguredGateway } from './base.gateway';
 import type {
   CallbackData,
-  IPaymentGateway,
   PaymentInitiation,
   PaymentInitiationInput,
   VerificationInput,
@@ -30,37 +28,31 @@ export function esewaSignature(secret: string, fields: Record<string, string>, s
   return createHmac('sha256', secret).update(message).digest('base64');
 }
 
-export class EsewaGateway implements IPaymentGateway {
+export class EsewaGateway extends ConfiguredGateway {
   readonly code = 'esewa';
   readonly displayName = 'eSewa';
-  constructor(private readonly cfg: Env) {}
+  readonly currencies = ['NPR'] as const;
 
-  isConfigured() {
-    return Boolean(this.cfg.ESEWA_PRODUCT_CODE && this.cfg.ESEWA_SECRET_KEY);
-  }
-  environment() {
-    return this.cfg.ESEWA_ENV;
-  }
   private hosts() {
-    return HOSTS[this.cfg.ESEWA_ENV];
+    return HOSTS[this.conf().environment === 'production' ? 'production' : 'uat'];
   }
 
   async initiate(i: PaymentInitiationInput): Promise<PaymentInitiation> {
-    if (!this.isConfigured()) throw new AppError('PAYMENT_GATEWAY_NOT_CONFIGURED', 'eSewa is not configured');
+    const { values } = this.creds();
     const amount = formatEsewaAmount(i.amount);
     const fields: Record<string, string> = {
       amount,
       tax_amount: '0',
       total_amount: amount,
       transaction_uuid: i.merchantReference,
-      product_code: this.cfg.ESEWA_PRODUCT_CODE!,
+      product_code: values.productCode,
       product_service_charge: '0',
       product_delivery_charge: '0',
       success_url: i.successUrl,
       failure_url: i.failureUrl,
       signed_field_names: 'total_amount,transaction_uuid,product_code',
     };
-    fields.signature = esewaSignature(this.cfg.ESEWA_SECRET_KEY!, fields, fields.signed_field_names);
+    fields.signature = esewaSignature(values.secretKey, fields, fields.signed_field_names);
     return { kind: 'form', action: this.hosts().form, method: 'POST', fields, gatewayReference: null };
   }
 
@@ -70,8 +62,9 @@ export class EsewaGateway implements IPaymentGateway {
     try {
       const decoded = JSON.parse(Buffer.from(data, 'base64').toString('utf8')) as Record<string, string>;
       let signatureValid: boolean | null = null;
-      if (decoded.signed_field_names && decoded.signature && this.cfg.ESEWA_SECRET_KEY) {
-        const expected = esewaSignature(this.cfg.ESEWA_SECRET_KEY, decoded, decoded.signed_field_names);
+      const secret = this.conf().values.secretKey;
+      if (decoded.signed_field_names && decoded.signature && secret) {
+        const expected = esewaSignature(secret, decoded, decoded.signed_field_names);
         const a = Buffer.from(expected);
         const b = Buffer.from(decoded.signature);
         signatureValid = a.length === b.length && timingSafeEqual(a, b);
@@ -88,9 +81,9 @@ export class EsewaGateway implements IPaymentGateway {
   }
 
   async verify(v: VerificationInput): Promise<VerificationResult> {
-    if (!this.isConfigured()) throw new AppError('PAYMENT_GATEWAY_NOT_CONFIGURED', 'eSewa is not configured');
+    const { values } = this.creds();
     const url = new URL(this.hosts().status);
-    url.searchParams.set('product_code', this.cfg.ESEWA_PRODUCT_CODE!);
+    url.searchParams.set('product_code', values.productCode);
     url.searchParams.set('total_amount', formatEsewaAmount(v.amount));
     url.searchParams.set('transaction_uuid', v.merchantReference);
     const res = await httpRequest<Record<string, unknown>>({

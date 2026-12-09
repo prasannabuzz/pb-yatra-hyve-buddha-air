@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
@@ -11,6 +11,7 @@ import { transition } from '../core/state-machine';
 import { ADMIN_COOKIE, hashPassword, issueAdminSession, requireAdmin, verifyPassword } from '../modules/auth/auth';
 import { syncAirports } from '../modules/airports/airports.service';
 import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
+import { GATEWAY_DEFS, GATEWAY_ORDER } from '../integrations/payments/settings';
 import { verifyPayment } from '../modules/payments/payment.service';
 import { issueTickets, reconcileIssuance } from '../modules/tickets/ticketing.service';
 import { runJobsOnce } from '../modules/jobs/reconciliation.job';
@@ -82,7 +83,8 @@ export function adminRoutes(): Router {
         .select({ count: sql<number>`count(*)::int` })
         .from(schema.bookings)
         .where(gte(schema.bookings.createdAt, startOfDay));
-      const revenue = async (since: Date) =>
+      // NPR and USD are never summed together.
+      const revenue = async (since: Date, currency = 'NPR') =>
         (
           await db()
             .select({
@@ -90,7 +92,7 @@ export function adminRoutes(): Router {
               count: sql<number>`count(*)::int`,
             })
             .from(schema.payments)
-            .where(and(eq(schema.payments.status, 'SUCCESS'), gte(schema.payments.verifiedAt, since)))
+            .where(and(eq(schema.payments.status, 'SUCCESS'), eq(schema.payments.currency, currency), gte(schema.payments.verifiedAt, since)))
         )[0];
       const [netOwed] = await db()
         .select({
@@ -98,7 +100,7 @@ export function adminRoutes(): Router {
           fees: sql<number>`coalesce(sum(${schema.bookings.serviceFeeTotal}),0)::float`,
         })
         .from(schema.bookings)
-        .where(and(eq(schema.bookings.status, 'TICKETED'), gte(schema.bookings.createdAt, d30)));
+        .where(and(eq(schema.bookings.status, 'TICKETED'), eq(schema.bookings.currency, 'NPR'), gte(schema.bookings.createdAt, d30)));
       const [pendingPayments] = await db()
         .select({ count: sql<number>`count(*)::int` })
         .from(schema.payments)
@@ -114,7 +116,7 @@ export function adminRoutes(): Router {
           count: sql<number>`count(*)::int`,
         })
         .from(schema.payments)
-        .where(and(eq(schema.payments.status, 'SUCCESS'), gte(schema.payments.verifiedAt, new Date(Date.now() - 14 * 86400_000))))
+        .where(and(eq(schema.payments.status, 'SUCCESS'), eq(schema.payments.currency, 'NPR'), gte(schema.payments.verifiedAt, new Date(Date.now() - 14 * 86400_000))))
         .groupBy(sql`1`)
         .orderBy(sql`1`);
       const sum = (...k: BookingStatus[]) => k.reduce((s, x) => s + (counts[x] ?? 0), 0);
@@ -136,6 +138,8 @@ export function adminRoutes(): Router {
         revenue: {
           today: await revenue(startOfDay),
           last30Days: await revenue(d30),
+          usdToday: await revenue(startOfDay, 'USD'),
+          usd30Days: await revenue(d30, 'USD'),
           ticketedNetFare30d: netOwed.net,
           serviceFees30d: netOwed.fees,
           daily,
@@ -364,6 +368,41 @@ export function adminRoutes(): Router {
     }),
   );
 
+  // ---------------- payment gateway management
+  // Reads are open to any admin; writes (which handle credentials) are Super Admin only. Secrets are write-only:
+  // responses say whether a secret is set, never what it is.
+  const gatewayView = (req: Request, code: string) => req.ctx.payments.settings.view(code, req.ctx.env.PUBLIC_API_URL);
+  r.get(
+    '/payment-gateways',
+    asyncHandler(async (req, res) => {
+      await req.ctx.payments.settings.load();
+      res.json({ gateways: GATEWAY_ORDER.map((c) => gatewayView(req, c)), simulatedGateway: req.ctx.payments.all().some((g) => g.code === 'dev') });
+    }),
+  );
+  const gatewayEnvValues = z.record(z.string().max(60), z.string().max(8000).nullable());
+  r.put(
+    '/payment-gateways/:code',
+    requireAdmin('SUPER_ADMIN'),
+    asyncHandler(async (req, res) => {
+      const code = String(req.params.code);
+      if (!GATEWAY_DEFS[code]) throw new AppError('NOT_FOUND', 'Unknown payment gateway');
+      const body = parse(
+        z.object({
+          enabled: z.boolean().optional(),
+          environment: z.enum(['sandbox', 'production']).optional(),
+          common: z.record(z.string().max(60), z.union([z.string().max(200), z.array(z.string().max(40)).max(20)])).optional(),
+          sandbox: gatewayEnvValues.optional(),
+          production: gatewayEnvValues.optional(),
+        }),
+        req.body,
+      );
+      const { changed } = await req.ctx.payments.settings.save(code, body, req.admin!.sub);
+      // Field names only — never values.
+      await audit(req, 'admin.payment_gateway.update', { type: 'payment_gateway', id: code }, { changed, enabled: body.enabled, environment: body.environment });
+      res.json({ gateway: gatewayView(req, code) });
+    }),
+  );
+
   // ---------------- payments
   r.get(
     '/payments',
@@ -516,6 +555,9 @@ export function adminRoutes(): Router {
         commissionAdult: ctx.env.FARE_COMMISSION_ADULT_NPR,
         commissionChild: ctx.env.FARE_COMMISSION_CHILD_NPR,
         serviceFeePerPax: ctx.env.PLATFORM_SERVICE_FEE_NPR,
+        commissionAdultUsd: ctx.env.FARE_COMMISSION_ADULT_USD,
+        commissionChildUsd: ctx.env.FARE_COMMISSION_CHILD_USD,
+        serviceFeePerPaxUsd: ctx.env.PLATFORM_SERVICE_FEE_USD,
         gstSectors: ctx.env.BUDDHA_AIR_GST_SECTORS,
       },
     });

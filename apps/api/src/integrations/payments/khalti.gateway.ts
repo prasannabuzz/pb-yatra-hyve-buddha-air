@@ -1,9 +1,8 @@
-import type { Env } from '../../config/env';
 import { AppError } from '../../core/errors';
 import { httpRequest } from '../../core/http-client';
+import { ConfiguredGateway } from './base.gateway';
 import type {
   CallbackData,
-  IPaymentGateway,
   PaymentInitiation,
   PaymentInitiationInput,
   VerificationInput,
@@ -13,28 +12,24 @@ import type {
 /** Khalti ePayment (KPG-2): initiate → redirect to payment_url → lookup by pidx. Amounts in paisa. */
 const BASE = { sandbox: 'https://dev.khalti.com/api/v2', production: 'https://khalti.com/api/v2' };
 
-export class KhaltiGateway implements IPaymentGateway {
+export class KhaltiGateway extends ConfiguredGateway {
   readonly code = 'khalti';
   readonly displayName = 'Khalti';
-  constructor(private readonly cfg: Env) {}
+  readonly currencies = ['NPR'] as const;
 
-  isConfigured() {
-    return Boolean(this.cfg.KHALTI_SECRET_KEY);
-  }
-  environment() {
-    return this.cfg.KHALTI_ENV;
-  }
   private headers() {
-    return { Authorization: `Key ${this.cfg.KHALTI_SECRET_KEY}` };
+    return { Authorization: `Key ${this.creds().values.secretKey}` };
+  }
+  private base() {
+    return BASE[this.conf().environment];
   }
 
   async initiate(i: PaymentInitiationInput): Promise<PaymentInitiation> {
-    if (!this.isConfigured()) throw new AppError('PAYMENT_GATEWAY_NOT_CONFIGURED', 'Khalti is not configured');
     const res = await httpRequest<Record<string, unknown>>({
       provider: 'khalti',
       operation: 'payment-initiate',
       method: 'POST',
-      url: `${BASE[this.cfg.KHALTI_ENV]}/epayment/initiate/`,
+      url: `${this.base()}/epayment/initiate/`,
       headers: this.headers(),
       body: {
         return_url: i.successUrl,
@@ -64,13 +59,12 @@ export class KhaltiGateway implements IPaymentGateway {
   }
 
   async verify(v: VerificationInput): Promise<VerificationResult> {
-    if (!this.isConfigured()) throw new AppError('PAYMENT_GATEWAY_NOT_CONFIGURED', 'Khalti is not configured');
     if (!v.gatewayReference) return { status: 'PENDING', gatewayReference: null, amount: null, message: 'No pidx yet', raw: null };
     const res = await httpRequest<Record<string, unknown>>({
       provider: 'khalti',
       operation: 'payment-lookup',
       method: 'POST',
-      url: `${BASE[this.cfg.KHALTI_ENV]}/epayment/lookup/`,
+      url: `${this.base()}/epayment/lookup/`,
       headers: this.headers(),
       body: { pidx: v.gatewayReference },
       timeoutMs: 15000,

@@ -39,6 +39,9 @@ export const BUDDHA_AIR_PATHS = {
   invoice: (pnr: string) => `${P}/download-invoice/pnr/${encodeURIComponent(pnr)}`,
 };
 
+/** Sectors Buddha Air lists but rejects in searches ("Sector pair does not exist") — never offered as airports. */
+const NON_ROUTE_SECTORS = new Set(['CHT']);
+
 export class BuddhaAirProvider implements IAirlineProvider {
   readonly code = 'buddha-air';
   readonly airlineCode = 'U4';
@@ -104,7 +107,7 @@ export class BuddhaAirProvider implements IAirlineProvider {
     });
     if (res.status >= 400) throw new AppError('PROVIDER_UNAVAILABLE', `Buddha Air sectors failed (${res.status})`);
     this.rejectIfError(res.json, 'sectors');
-    const sectors = mapSectors(res.json);
+    const sectors = mapSectors(res.json).filter((s) => !NON_ROUTE_SECTORS.has(s.code));
     if (sectors.length === 0) {
       await recordInvalidResponse(this.code, 'sectors', 'No sectors could be mapped from response');
       throw new AppError('PROVIDER_INVALID_RESPONSE', 'Buddha Air returned no usable sectors');
@@ -139,11 +142,15 @@ export class BuddhaAirProvider implements IAirlineProvider {
       timeoutMs: this.cfg.BUDDHA_AIR_TIMEOUT_MS,
       retries: 1, // search is read-only
     });
-    if (res.status >= 400) {
-      const msg = explicitError(res.json) ?? `HTTP ${res.status}`;
-      throw new AppError('PROVIDER_REJECTED', `Buddha Air search failed: ${msg}`);
+    const failure = res.status >= 400 ? (explicitError(res.json) ?? `HTTP ${res.status}`) : explicitError(res.json);
+    // "No flights found" is Buddha Air's way of saying the day has no flights — an empty result, not a failure.
+    if (failure && /no flights? (found|available)/i.test(failure)) return { offers: [], droppedItems: 0, warnings: [] };
+    if (failure && /invalid (username|password|credentials)|agency/i.test(failure)) {
+      // A configuration problem on our side — don't show credential details to customers.
+      logger.error({ failure }, 'Buddha Air rejected the configured credentials');
+      throw new AppError('PROVIDER_UNAVAILABLE', 'Flight search is temporarily unavailable. Please try again shortly.');
     }
-    this.rejectIfError(res.json, 'flight-search');
+    if (failure) throw new AppError('PROVIDER_REJECTED', `Buddha Air search failed: ${failure}`);
     const mapped = mapSearch(res.json, q, { code: this.airlineCode, name: this.airlineName, provider: this.code });
     const warnings: string[] = [];
     if (mapped.dropped > 0) {
@@ -245,7 +252,9 @@ export class BuddhaAirProvider implements IAirlineProvider {
     if (res.status === 404) return null;
     if (res.status >= 400) throw new AppError('PROVIDER_UNAVAILABLE', `Buddha Air lookup failed (${res.status})`);
     const json = res.json;
-    if (json === null || (Array.isArray(json) && json.length === 0)) return null;
+    // Buddha Air answers an unknown transaction with 200 and `payload: []`.
+    const payload = json && typeof json === 'object' && 'payload' in json ? (json as { payload: unknown }).payload : json;
+    if (payload === null || payload === undefined || (Array.isArray(payload) && payload.length === 0)) return null;
     const result = mapIssue(json);
     // A lookup that says "not found" is not a failure of ticketing.
     if (result.outcome === 'FAILED' && /not\s*found|no\s*record|does not exist/i.test(result.message ?? '')) return null;

@@ -54,7 +54,7 @@ export const bookingColumns: Column<BookingRow>[] = [
   { key: 'status', label: 'Booking', sort: (r) => r.status, render: (r) => <Status s={r.status} label={STATUS_LABELS[r.status as BookingStatus]?.split(' — ')[0]} /> },
   { key: 'pay', label: 'Payment', sort: (r) => paymentOf(r), render: (r) => <Status s={paymentOf(r)} /> },
   { key: 'ticket', label: 'Ticket', sort: (r) => ticketOf(r), render: (r) => <Status s={ticketOf(r)} /> },
-  { key: 'amt', label: 'Amount', sort: (r) => r.totalAmount, className: 'text-right', render: (r) => <span className="font-semibold tabular">{npr(r.totalAmount)}</span> },
+  { key: 'amt', label: 'Amount', sort: (r) => r.totalAmount, className: 'text-right', render: (r) => <span className="font-semibold tabular">{npr(r.totalAmount, r.currency)}</span> },
 ];
 
 function toCsv(rows: BookingRow[]) {
