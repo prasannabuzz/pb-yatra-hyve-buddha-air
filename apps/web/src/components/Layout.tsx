@@ -149,8 +149,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
       <header className={cx('no-print sticky top-[var(--pv-offset,0px)] z-40 border-b transition-colors', home ? 'border-transparent bg-white/85 backdrop-blur-md' : 'border-line bg-white/95 backdrop-blur')}>
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:h-[72px] sm:px-6">
-          <Link to="/" aria-label="eYatra home" className="shrink-0">
-            <Logo />
+          <Link to="/" aria-label="eYatra Flights home" className="shrink-0">
+            <Logo suffix={<span className="ml-1 translate-y-px text-xs font-bold uppercase leading-none tracking-[0.2em] text-brand-700">Flights</span>} />
           </Link>
           <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Main">
             {nav.map((n) => (
