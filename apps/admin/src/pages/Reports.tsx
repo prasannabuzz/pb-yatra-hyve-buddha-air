@@ -8,7 +8,7 @@ import { Gateway } from './Payments';
 
 interface Report {
   days: number;
-  totals: { bookings: number; prevBookings: number; revenue: number; prevRevenue: number; pax: number; avgFare: number };
+  totals: { bookings: number; prevBookings: number; revenue: number; prevRevenue: number; pax: number; avgFare: number; usd?: { bookings: number; revenue: number } };
   daily: { day: string; bookings: number; revenue: number; cancellations: number }[];
   routes: { route: string; bookings: number; revenue: number; pax: number; ticketed: number; avgFare: number }[];
   payments: { gateway: string; attempts: number; success: number; amount: number; failed: number }[];
@@ -80,7 +80,7 @@ export function ReportsPage() {
             <StatCard label={`Bookings · ${days}d`} value={r.totals.bookings.toLocaleString()} icon={<Plane className="h-4 w-4" />} delta={delta(r.totals.bookings, r.totals.prevBookings)} hint="vs previous period" />
             <StatCard label={`Revenue · ${days}d`} value={nprCompact(r.totals.revenue)} icon={<CircleDollarSign className="h-4 w-4" />} delta={delta(r.totals.revenue, r.totals.prevRevenue)} hint="vs previous period" />
             <StatCard label="Passengers" value={r.totals.pax.toLocaleString()} icon={<Users className="h-4 w-4" />} tone="info" />
-            <StatCard label="Average booking value" value={npr(r.totals.avgFare)} icon={<Receipt className="h-4 w-4" />} tone="neutral" />
+            <StatCard label="Average booking value" value={npr(r.totals.avgFare)} icon={<Receipt className="h-4 w-4" />} tone="neutral" hint={r.totals.usd?.bookings ? `NPR bookings · plus ${r.totals.usd.bookings} foreign-national booking(s), ${npr(r.totals.usd.revenue, 'USD')}` : 'NPR bookings'} />
           </div>
 
           <Tabs
@@ -102,7 +102,7 @@ export function ReportsPage() {
             </Panel>
           )}
           {tab === 'revenue' && (
-            <Panel title="Verified revenue per day" subtitle="Payments captured (NPR)">
+            <Panel title="Verified revenue per day" subtitle="Payments captured (NPR; USD reported separately)">
               <BarChart data={r.daily.map((x) => ({ label: short(x.day), value: x.revenue }))} ariaLabel="Revenue per day" format={(v) => nprCompact(v).replace('NPR ', '')} height={260} />
             </Panel>
           )}

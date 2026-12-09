@@ -132,6 +132,28 @@ VAT and GST are mutually exclusive. Implemented in `apps/api/src/modules/fares/f
 | Flight status | ✅ | Shown on booking page and home page |
 | International sectors | Mentioned in overview | Architecture supports it; GST logic configurable |
 
+## Verified against the UAT sandbox (2026-12-09)
+
+Base URL `https://uat.resv.buddhatech.info`. The sections above describe what the vendor documents say; this section is what the sandbox actually does. `apps/api/test/fixtures/buddha-air-sandbox.ts` holds trimmed real payloads and `npm run test:integration:sandbox -w @eyatra/api` re-checks everything live (`SANDBOX_RESERVE=1` also holds a seat, `SANDBOX_ISSUE=1` also issues a ticket, then looks it up and downloads the invoice).
+
+| Topic | Observed |
+|---|---|
+| Envelope | Every JSON response is `{ payload, message, success, code }`. Errors are HTTP 400 with `payload: null` (422 for schema errors; the 422 body echoes the request, including the password — we mask it in logs). |
+| Auth | Username / password / `agency_id` in the Flight Search body only. All three are required (`agency_id` missing → 422). Any `agency_id` value is accepted by search and reserve, so the stub value works for those. No `X-SIGNATURE` was needed (`BUDDHA_AIR_SIGNING_MODE=none`). Wrong credentials → 400 `Invalid username or password`. |
+| Sectors | `payload: [{ name: 'KATHMANDU', code: 'KTM' }]` — names are upper case (we title-case them). `CHT` (Charter) is listed but every search on it fails, so it is hidden. `MTN` (Mountain flight), `VNS`, `CCU`, `LKO` are searchable; CCU / LKO had no flights on the dates tried. |
+| Search | `payload.outbound_flights[]` / `inbound_flights[]`. Items: `flight_search_id`, `flight_no` (bare, e.g. `601`), `sector_pair`, `flight_time` (departure), `arrival_time`, `class_code`, `baggage` (kg), `refund`, `cancellation_before_24`, `cancellation_after_24`, and `air_fare[0]` with `fare_charge`, `surcharge`, `psc`, `vat`, `gst`, `commission_amt`, `net_fare` and `child_*` variants (no `child_psc` — PSC is shared) plus `currency`. No seat counts, no aircraft, no hold time. Max 8 travellers per search. A day with no flights is a 400 `No flights found`. |
+| Currency | **Nationality decides the currency.** `NP` and `IN` → NPR. Every other nationality tried (US, GB, CN, BD, LK, JP, BT, PK) → USD, with a separate USD tariff (not a conversion). |
+| Net Fare | Our calculator reproduces `net_fare` exactly (NPR and USD, adult and child, KTM-PKR / BIR / VNS / MTN) when given the airline's own `commission_amt`. VAT is 13 % on every sector tried, including KTM-VNS (the airline reports `gst: 0`), so the regime is read from the response (`gst > 0` → GST, else VAT) and `BUDDHA_AIR_GST_SECTORS` is only the fallback. |
+| Reserve | `payload: { pnr, no_of_pax, ttl, flights[], booking_status }`. `ttl` is a zone-less timestamp in **Nepal time**, 15 minutes after the call. Bogus id → 400 `No seat available for this flight`. |
+| Issue ticket | `payload` is one row per passenger: `pnr`, `name` (full name, one string), `ticket_no`, `flight_no`, `sector_pair`, fare fields. Gender `Male`/`Female` is accepted; `M`/`F` was not tried on a fresh hold (`Flight is already booked` on the retry). Re-issuing the same hold → 400 `Flight is already booked`. |
+| Lookup | `GET lookup/transaction/{id}` returns the same rows. Unknown id → 200 with `payload: []`. |
+| Flight status | `payload: [{ flight_no, departure, arrival, flight_time, revised_time, flight_status, flight_remarks }]`. |
+| Invoice | `GET download-invoice/pnr/{pnr}` returns a PDF directly (`application/pdf`). Unknown PNR → 400 `Invalid PNR`. |
+
+### Known sandbox defect — USD ticket issuance fails
+
+`issue_ticket` on a fare that was searched with a foreign nationality (USD) fails inside Buddha Air's own code: `400 '>=' not supported between instances of 'datetime.date' and 'NoneType'`. It reproduces for every passenger nationality, with one adult, with or without `gateway_id`, and with a different `agency_id`; the same call for an NPR fare succeeds. Search and reserve work for USD. eYatra handles it correctly (the booking moves to `TICKETING_FAILED`, the customer is told the payment is safe, operations can refund from the admin console), but **USD tickets cannot be issued end to end until Buddha Air fixes this** — raise it with them before enabling foreign-national sales.
+
 ## Gaps and ambiguities
 
 Items to confirm with Buddha Air before go-live (also listed in `docs/deployment.md`):

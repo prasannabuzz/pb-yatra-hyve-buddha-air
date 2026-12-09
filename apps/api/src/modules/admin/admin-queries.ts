@@ -1,3 +1,4 @@
+import { formatMoney } from '@eyatra/shared';
 /**
  * Read-only queries behind the admin console's list, customer and report screens.
  * Response shapes match what apps/admin expects (and what its demo mock returns).
@@ -84,6 +85,7 @@ export async function bookingRows(opts: { where?: SQL; orderBy?: 'created' | 'de
       contactName: B.contactName,
       contactEmail: B.contactEmail,
       totalAmount: B.totalAmount,
+      currency: B.currency,
       tripType: B.tripType,
       createdAt: B.createdAt,
       adults: B.adults,
@@ -140,6 +142,7 @@ interface CustomerRow {
   bookings: number;
   ticketed: number;
   total_spent: number;
+  total_spent_usd: number;
   last_booking_at: Date | string | null;
   favourite_route: string | null;
 }
@@ -160,7 +163,9 @@ const customersCte = sql`
      group by 1
   ),
   spent as (
-    select lower(bk.contact_email) as email, sum(coalesce(p.verified_amount, p.amount))::float as total
+    select lower(bk.contact_email) as email,
+           (sum(coalesce(p.verified_amount, p.amount)) filter (where p.currency = 'NPR'))::float as total,
+           (sum(coalesce(p.verified_amount, p.amount)) filter (where p.currency = 'USD'))::float as total_usd
       from payments p join bookings bk on bk.id = p.booking_id
      where p.status = 'SUCCESS'
      group by 1
@@ -174,6 +179,7 @@ const customersCte = sql`
            coalesce(b.bookings, 0) as bookings,
            coalesce(b.ticketed, 0) as ticketed,
            coalesce(spent.total, 0)::float as total_spent,
+           coalesce(spent.total_usd, 0)::float as total_spent_usd,
            b.last_booking_at,
            b.favourite_route
       from b
@@ -193,6 +199,7 @@ const toCustomer = (r: CustomerRow) => ({
   bookings: Number(r.bookings),
   ticketed: Number(r.ticketed),
   totalSpent: r2(Number(r.total_spent)),
+  totalSpentUsd: r2(Number(r.total_spent_usd ?? 0)),
   lastBookingAt: iso(r.last_booking_at),
   favouriteRoute: r.favourite_route,
 });
@@ -239,13 +246,13 @@ export async function getCustomer(email: string) {
       ])
     : [[], [], []];
   const refOf = new Map(rows.map((r) => [r.id, r]));
-  const amount = (n: number) => n.toLocaleString('en-IN');
+  const amount = (n: number, cur: string) => formatMoney(n, cur);
   const activity = [
     ...rows.map((b) => ({ at: iso(b.createdAt)!, type: 'booking', text: `Created booking ${b.reference}${b.segments[0] ? ` · ${b.segments[0].origin}→${b.segments[0].destination}` : ''}` })),
     ...pays.map((p) => ({
       at: iso(p.createdAt)!,
       type: 'payment',
-      text: `${p.status === 'SUCCESS' ? 'Paid' : p.status === 'FAILED' ? 'Payment failed' : p.status === 'REFUNDED' ? 'Refunded' : 'Payment'} ${amount(p.verifiedAmount ?? p.amount)} via ${p.gateway}`,
+      text: `${p.status === 'SUCCESS' ? 'Paid' : p.status === 'FAILED' ? 'Payment failed' : p.status === 'REFUNDED' ? 'Refunded' : 'Payment'} ${amount(p.verifiedAmount ?? p.amount, p.currency)} via ${p.gateway}`,
     })),
     ...issued.map((t) => ({ at: iso(t.at)!, type: 'ticket', text: `E-ticket issued for ${refOf.get(t.bookingId)?.reference}` })),
     ...cancels.map((c) => ({ at: iso(c.createdAt)!, type: 'cancel', text: `Requested cancellation of ${refOf.get(c.bookingId)?.reference}` })),
@@ -282,7 +289,7 @@ export async function report(days: number) {
   const prevSince = new Date(since.getTime() - days * DAY);
 
   const bs = await db()
-    .select({ id: B.id, createdAt: B.createdAt, status: B.status, adults: B.adults, children: B.children, totalAmount: B.totalAmount, pnr: B.pnr, airlineCode: B.airlineCode })
+    .select({ id: B.id, createdAt: B.createdAt, status: B.status, adults: B.adults, children: B.children, totalAmount: B.totalAmount, currency: B.currency, pnr: B.pnr, airlineCode: B.airlineCode })
     .from(B)
     .where(gte(B.createdAt, prevSince));
   const cur = bs.filter((b) => b.createdAt >= since);
@@ -312,11 +319,15 @@ export async function report(days: number) {
 
   const paidByBooking = new Map<string, number>();
   for (const p of pays) if (PAID.includes(p.status)) paidByBooking.set(p.bookingId, (paidByBooking.get(p.bookingId) ?? 0) + Number(p.amount));
-  const prevRevenue = prevPays.filter((p) => PAID.includes(p.status)).reduce((s, p) => s + Number(p.amount), 0);
+  const prevRevenue = prevPays.filter((p) => PAID.includes(p.status) && prev.some((b) => b.id === p.bookingId && b.currency === 'NPR')).reduce((s, p) => s + Number(p.amount), 0);
   const ticketed = new Set(tks.map((t) => t.bookingId));
   const cancelled = new Set(cancels.map((c) => c.bookingId));
   const routeOf = new Map(segs.map((s) => [s.bookingId, `${s.origin}–${s.destination}`]));
-  const paidOf = (id: string) => paidByBooking.get(id) ?? 0;
+  // Money figures are NPR only — USD bookings (foreign nationals) are never added to NPR totals; they are reported separately.
+  const isNpr = new Map(bs.map((b) => [b.id, b.currency === 'NPR']));
+  const paidOf = (id: string) => (isNpr.get(id) ? (paidByBooking.get(id) ?? 0) : 0);
+  const usdCur = cur.filter((b) => b.currency === 'USD');
+  const usdRevenue = usdCur.reduce((s, b) => s + (paidByBooking.get(b.id) ?? 0), 0);
   const revenue = cur.reduce((s, b) => s + paidOf(b.id), 0);
 
   const daily = Array.from({ length: days }, (_, i) => {
@@ -338,7 +349,7 @@ export async function report(days: number) {
 
   const gateways = [...new Set(pays.map((p) => p.gateway))].sort();
   const payments = gateways.map((g) => {
-    const ps = pays.filter((p) => p.gateway === g);
+    const ps = pays.filter((p) => p.gateway === g && isNpr.get(p.bookingId));
     const ok = ps.filter((p) => PAID.includes(p.status));
     return { gateway: g, attempts: ps.length, success: ok.length, amount: r2(ok.reduce((s, p) => s + Number(p.amount), 0)), failed: ps.filter((p) => p.status === 'FAILED').length };
   });
@@ -383,7 +394,8 @@ export async function report(days: number) {
       revenue: r2(revenue),
       prevRevenue: r2(prevRevenue),
       pax: cur.reduce((s, b) => s + b.adults + b.children, 0),
-      avgFare: cur.length ? r2(cur.reduce((s, b) => s + b.totalAmount, 0) / cur.length) : 0,
+      avgFare: cur.some((b) => b.currency === 'NPR') ? r2(cur.filter((b) => b.currency === 'NPR').reduce((s, b) => s + b.totalAmount, 0) / cur.filter((b) => b.currency === 'NPR').length) : 0,
+      usd: { bookings: usdCur.length, revenue: r2(usdRevenue) },
     },
     daily,
     routes: [...routes.values()].map((r) => ({ ...r, revenue: r2(r.revenue), avgFare: r.ticketed ? r2(r.revenue / r.ticketed) : 0 })).sort((a, b) => b.revenue - a.revenue || b.bookings - a.bookings),
@@ -393,7 +405,7 @@ export async function report(days: number) {
       approved: cancels.filter((c) => c.status === 'APPROVED').length,
       rejected: cancels.filter((c) => c.status === 'REJECTED').length,
       refunds: refunds.length,
-      refundAmount: r2(refunds.reduce((s, r) => s + r.amount, 0)),
+      refundAmount: r2(refunds.filter((r) => isNpr.get(r.bookingId)).reduce((s, r) => s + r.amount, 0)),
       reasons: [...reasons.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
     },
     airlines: airlineRows,

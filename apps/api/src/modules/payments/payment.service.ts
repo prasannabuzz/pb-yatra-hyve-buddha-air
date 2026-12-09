@@ -28,6 +28,9 @@ export async function initiatePayment(
 ): Promise<{ paymentId: string; initiation: PaymentInitiation }> {
   const gateway = ctx.payments.get(gatewayCode);
   const booking = await getBookingByRef(reference);
+  if (!gateway.currencies.includes(booking.currency.toUpperCase())) {
+    throw new AppError('PAYMENT_GATEWAY_NOT_CONFIGURED', `${gateway.displayName} cannot take ${booking.currency} payments. Please choose another payment method.`);
+  }
   const status = booking.status as BookingStatus;
   if (!PAYABLE.includes(status)) {
     throw new AppError('INVALID_STATE_TRANSITION', `This booking cannot be paid now (${status}).`);
@@ -90,6 +93,7 @@ export async function initiatePayment(
     initiation = await gateway.initiate({
       merchantReference,
       amount: payment.amount,
+      currency: payment.currency,
       bookingReference: booking.reference,
       contact: { name: booking.contactName, email: booking.contactEmail, phone: booking.contactPhone },
       bookingId: booking.id,

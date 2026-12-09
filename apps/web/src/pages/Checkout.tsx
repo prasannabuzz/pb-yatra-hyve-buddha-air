@@ -7,7 +7,7 @@ import { FareTable } from '../components/FlightCard';
 import { Alert, Button, Card, Checkbox, Field, Input, Select, Stepper } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
-import { fmtDate, fmtDuration, nepalToday, npr } from '../lib/format';
+import { fmtDate, fmtDuration, money, nepalToday } from '../lib/format';
 import { clearCheckout, loadCheckout } from '../lib/store';
 
 const TITLES = { ADULT: ['Mr', 'Mrs', 'Ms', 'Miss'], CHILD: ['Mstr', 'Miss'] } as const;
@@ -162,7 +162,7 @@ export function CheckoutPage() {
           <SegmentSummary o={outbound} label="Departure" />
           {inbound && <SegmentSummary o={inbound} label="Return" />}
           <div className="pt-2">
-            <FareTable breakdown={combined} total={total} />
+            <FareTable breakdown={combined} total={total} currency={outbound.currency} />
           </div>
           <p className="flex gap-2 rounded-xl bg-sky-50 p-3 text-xs text-sky-700">
             <ShieldCheck className="h-4 w-4 shrink-0" /> We re-confirm the fare with {outbound.airlineName} before holding your seat. If it changes, you’ll be asked first.
@@ -348,7 +348,7 @@ export function CheckoutPage() {
               {errors.agree && <p className="text-sm font-medium text-rhodo-600">{errors.agree}</p>}
               <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-ink-faint">
-                  Next: we hold your seat with the airline and you pay <b className="text-ink">{npr(total)}</b>. Nothing is charged yet.
+                  Next: we hold your seat with the airline and you pay <b className="text-ink">{money(total, outbound.currency)}</b>. Nothing is charged yet.
                 </p>
                 <Button variant="accent" size="lg" loading={submitting} onClick={submit} className={cx('w-full sm:w-auto')}>
                   <Lock className="h-4 w-4" /> {submitting ? 'Holding your seat…' : 'Hold seat & go to payment'}

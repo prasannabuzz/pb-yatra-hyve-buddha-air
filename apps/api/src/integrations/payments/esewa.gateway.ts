@@ -33,6 +33,7 @@ export function esewaSignature(secret: string, fields: Record<string, string>, s
 export class EsewaGateway implements IPaymentGateway {
   readonly code = 'esewa';
   readonly displayName = 'eSewa';
+  readonly currencies = ['NPR'] as const;
   constructor(private readonly cfg: Env) {}
 
   isConfigured() {

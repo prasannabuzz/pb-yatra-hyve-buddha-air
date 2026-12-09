@@ -309,7 +309,7 @@ function summary(b: Rec): BookingSummary {
     segments: b.segments.map((s) => ({ ...s, airlineName: 'Buddha Air' })),
     passengers: b.passengers.map((p) => ({ ...p, tickets: b.tickets.filter((t) => t.passengerId === p.id).map((t) => ({ segmentId: t.segmentId, ticketNumber: t.ticketNumber, status: t.status })) })),
     contact: { name: b.customer.name, email: b.customer.email, phone: b.customer.phone },
-    payments: b.payments.map((p) => ({ id: p.id, gateway: p.gateway, status: p.status, amount: p.amount, reference: p.merchantReference, createdAt: p.createdAt, verifiedAt: p.verifiedAt })),
+    payments: b.payments.map((p) => ({ id: p.id, gateway: p.gateway, status: p.status, amount: p.amount, currency: 'NPR', reference: p.merchantReference, createdAt: p.createdAt, verifiedAt: p.verifiedAt })),
     fareBreakdown: b.fare,
     cancellation: b.cancellation ? { status: b.cancellation.status, reason: b.cancellation.reason, createdAt: b.cancellation.createdAt } : null,
     refund: b.refund ? { status: b.refund.status, amount: b.refund.amount, createdAt: b.refund.createdAt } : null,

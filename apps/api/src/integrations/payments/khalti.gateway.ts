@@ -16,6 +16,7 @@ const BASE = { sandbox: 'https://dev.khalti.com/api/v2', production: 'https://kh
 export class KhaltiGateway implements IPaymentGateway {
   readonly code = 'khalti';
   readonly displayName = 'Khalti';
+  readonly currencies = ['NPR'] as const;
   constructor(private readonly cfg: Env) {}
 
   isConfigured() {

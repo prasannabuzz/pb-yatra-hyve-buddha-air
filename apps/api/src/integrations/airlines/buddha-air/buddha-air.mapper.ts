@@ -6,7 +6,10 @@
  *   - accepts a list of plausible key aliases for each field,
  *   - requires the fields needed to sell and price a seat safely,
  *   - DROPS any item it cannot map (counted, logged) instead of inventing values.
- * Once sandbox responses are available, tighten the alias lists below.
+ * Verified against the Buddha Air UAT sandbox on 2026-12-09: every response is wrapped as
+ * `{ payload, message, success, code }`; search items carry `sector_pair`, `flight_time` (departure),
+ * and fares in `air_fare[0]` with `child_`-prefixed child fields; reserve returns `ttl` as a zone-less
+ * Nepal-time timestamp; issue/lookup return one row per passenger with `ticket_no` and `name`.
  */
 import type {
   FlightOffer,
@@ -62,11 +65,15 @@ const K = {
   fareClass: ['class_code', 'fare_class', 'class', 'rbd', 'booking_class'],
   fareType: ['fare_type', 'faretype', 'fare_basis'],
   seats: ['available_seats', 'seats_available', 'seat_available', 'no_of_seats', 'seats', 'availability'],
-  refundable: ['refundable', 'is_refundable', 'refundable_status'],
+  refundable: ['refundable', 'is_refundable', 'refundable_status', 'refund'],
   baggage: ['free_baggage', 'baggage', 'baggage_allowance'],
   currency: ['currency', 'currency_code'],
   fareCharge: ['fare_charge', 'farecharge', 'base_fare', 'fare'],
   surcharge: ['surcharge', 'fuel_surcharge', 'fsc'],
+  airlineNet: ['net_fare'],
+  airlineCommission: ['commission_amt', 'commission_amty'],
+  vat: ['vat'],
+  gst: ['gst'],
   psc: ['psc', 'passenger_service_charge', 'service_charge'],
   taxType: ['tax_type', 'tax_regime'],
   paxType: ['pax_type', 'passenger_type', 'type'],
@@ -159,6 +166,18 @@ function durationFrom(dep: string | null, arr: string | null, raw: unknown): num
 
 // ---------------------------------------------------------------- fares
 
+/** Buddha Air sends sector names in capitals ("KATHMANDU"); show them as "Kathmandu". Mixed-case input is left alone. */
+export function titleCase(s: string): string {
+  return s === s.toUpperCase() && /[A-Z]/.test(s) && s.length > 3 ? s.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a, b) => a + b.toUpperCase()) : s;
+}
+
+/** `25` (kg, as Buddha Air sends it) → "25 kg"; free text is kept as is. */
+function baggageText(v: unknown): string | null {
+  const n = num(v);
+  if (n !== null) return `${n} kg`;
+  return str(v);
+}
+
 const FARE_KEYS = [...K.fareCharge, ...K.surcharge, ...K.psc];
 
 function fareFromObject(o: Obj, paxType: 'ADULT' | 'CHILD'): ProviderFare | null {
@@ -170,8 +189,28 @@ function fareFromObject(o: Obj, paxType: 'ADULT' | 'CHILD'): ProviderFare | null
   const surcharge = num(surchargeRaw);
   const psc = num(pscRaw);
   if (surcharge === null || psc === null || fareCharge < 0 || surcharge < 0 || psc < 0) return null;
-  const tax = str(pick(o, K.taxType))?.toUpperCase() ?? null;
-  return { paxType, fareCharge, surcharge, psc, taxRegime: tax === 'VAT' || tax === 'GST' ? tax : null };
+  let tax = str(pick(o, K.taxType))?.toUpperCase() ?? null;
+  if (tax !== 'VAT' && tax !== 'GST') {
+    // Buddha Air states the regime implicitly: whichever of vat / gst is charged.
+    if ((num(pick(o, K.gst)) ?? 0) > 0) tax = 'GST';
+    else if ((num(pick(o, K.vat)) ?? 0) > 0) tax = 'VAT';
+    else tax = null;
+  }
+  return {
+    paxType,
+    fareCharge,
+    surcharge,
+    psc,
+    taxRegime: tax === 'VAT' || tax === 'GST' ? tax : null,
+    airlineNetFare: num(pick(o, K.airlineNet)),
+    airlineCommission: num(pick(o, K.airlineCommission)),
+  };
+}
+
+/** The flat per-passenger fare object: `air_fare[0]` for Buddha Air, else the item itself. */
+function airFareObject(item: Obj): Obj {
+  const air = pick(item, ['air_fare', 'airfare']);
+  return Array.isArray(air) ? (air.find(isObj) ?? item) : isObj(air) ? air : item;
 }
 
 function extractFares(item: Obj, needChild: boolean): ProviderFare[] | null {
@@ -200,14 +239,21 @@ function extractFares(item: Obj, needChild: boolean): ProviderFare[] | null {
       if (fare) result.push(fare);
     }
   }
-  // Shape C: flat fare_charge/surcharge/psc on the item (adult); child_ prefixed variants for children.
-  if (!result.some((r) => r.paxType === 'ADULT') && FARE_KEYS.some((k) => k in item)) {
-    const fare = fareFromObject(item, 'ADULT');
+  // Shape C: flat fare_charge/surcharge/psc (adult); child_ prefixed variants for children.
+  // Buddha Air nests this flat object as air_fare[0]; older shapes put it on the item itself.
+  const flat = airFareObject(item);
+  if (!result.some((r) => r.paxType === 'ADULT') && FARE_KEYS.some((k) => k in flat)) {
+    const fare = fareFromObject(flat, 'ADULT');
     if (fare) result.push(fare);
   }
   if (!result.some((r) => r.paxType === 'CHILD')) {
     const childFlat: Obj = {};
-    for (const [k, v] of Object.entries(item)) if (/^child_/i.test(k)) childFlat[k.replace(/^child_/i, '')] = v;
+    for (const [k, v] of Object.entries(flat)) if (/^child_/i.test(k)) childFlat[k.replace(/^child_/i, '')] = v;
+    // Buddha Air has no child_psc: the passenger service charge is a single value for both pax types.
+    if (Object.keys(childFlat).length && pick(childFlat, K.psc) === undefined) {
+      const sharedPsc = pick(flat, K.psc);
+      if (sharedPsc !== undefined) childFlat.psc = sharedPsc;
+    }
     const fare = Object.keys(childFlat).length ? fareFromObject(childFlat, 'CHILD') : null;
     if (fare) result.push(fare);
   }
@@ -220,12 +266,12 @@ function extractFares(item: Obj, needChild: boolean): ProviderFare[] | null {
 
 export function mapSectors(json: unknown): Sector[] {
   let list: unknown = json;
-  if (isObj(json)) list = pick(json, ['data', 'sectors', 'result', 'results', 'items']) ?? json;
+  if (isObj(json)) list = pick(json, ['payload', 'data', 'sectors', 'result', 'results', 'items']) ?? json;
   const out: Sector[] = [];
   const push = (code: unknown, name: unknown, city?: unknown, country?: unknown) => {
     const c = str(code)?.toUpperCase();
     if (!c || !/^[A-Z]{3,4}$/.test(c)) return;
-    out.push({ code: c, name: str(name) ?? c, city: str(city), country: str(country)?.toUpperCase().slice(0, 2) ?? null });
+    out.push({ code: c, name: titleCase(str(name) ?? c), city: str(city), country: str(country)?.toUpperCase().slice(0, 2) ?? null });
   };
   if (Array.isArray(list)) {
     for (const s of list) {
@@ -265,8 +311,9 @@ export function mapSearch(
       reason('missing flight_search_id or flight number');
       continue;
     }
-    const origin = str(pick(item, K.from))?.toUpperCase() ?? null;
-    const destination = str(pick(item, K.to))?.toUpperCase() ?? null;
+    const pair = str(pick(item, ['sector_pair']))?.toUpperCase().match(/^([A-Z]{3,4})\s*-\s*([A-Z]{3,4})$/);
+    const origin = str(pick(item, K.from))?.toUpperCase() ?? pair?.[1] ?? null;
+    const destination = str(pick(item, K.to))?.toUpperCase() ?? pair?.[2] ?? null;
     const pathHint = path.join('.').toLowerCase();
     let direction: 'OUTBOUND' | 'INBOUND';
     if (origin && destination) {
@@ -306,6 +353,10 @@ export function mapSearch(
       : str(conditionsRaw)
         ? [str(conditionsRaw)!]
         : [];
+    const before24 = str(pick(item, ['cancellation_before_24']));
+    const after24 = str(pick(item, ['cancellation_after_24']));
+    if (before24) conditions.push(`Cancellation fee: ${before24} if cancelled more than 24 hours before departure.`);
+    if (after24) conditions.push(`Cancellation fee: ${after24} if cancelled within 24 hours of departure.`);
     offers.push({
       provider: airline.provider,
       providerOfferId: offerId,
@@ -323,8 +374,8 @@ export function mapSearch(
       fareType: str(pick(item, K.fareType)),
       seatsAvailable: seats,
       refundable: bool(pick(item, K.refundable)),
-      baggage: str(pick(item, K.baggage)),
-      currency: str(pick(item, K.currency))?.toUpperCase() ?? 'NPR',
+      baggage: baggageText(pick(item, K.baggage)),
+      currency: (str(pick(item, K.currency)) ?? str(pick(airFareObject(item), K.currency)))?.toUpperCase() ?? 'NPR',
       direction,
       fares,
       conditions,
@@ -343,7 +394,9 @@ function parseExpiry(v: unknown, now: Date): Date | null {
   }
   const s = str(v);
   if (!s) return null;
-  const d = new Date(s.includes('T') || s.includes('+') || s.endsWith('Z') ? s : s.replace(' ', 'T') + '+05:45');
+  // Buddha Air sends zone-less timestamps (e.g. 2026-12-09T10:49:32.554038) in Nepal time.
+  const hasZone = /(Z|[+-]\d{2}:?\d{2})$/i.test(s);
+  const d = new Date(hasZone ? s : s.replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1') + '+05:45');
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
@@ -379,10 +432,18 @@ function collectTickets(json: unknown, out: IssuedTicket[] = [], depth = 0): Iss
   else if (isObj(json)) {
     const t = str(pick(json, K.ticketNo));
     if (t) {
+      let firstName = str(pick(json, K.firstName));
+      let lastName = str(pick(json, K.lastName));
+      const full = str(pick(json, ['name', 'passenger_name']));
+      if (!firstName && !lastName && full) {
+        const parts = full.split(/\s+/);
+        lastName = parts.length > 1 ? parts.pop()! : null;
+        firstName = parts.join(' ');
+      }
       out.push({
         ticketNumber: t,
-        firstName: str(pick(json, K.firstName)),
-        lastName: str(pick(json, K.lastName)),
+        firstName,
+        lastName,
         flightNumber: str(pick(json, K.flightNo)),
       });
     }
@@ -396,7 +457,8 @@ const FAILURE_WORDS = ['failed', 'failure', 'error', 'rejected', 'cancelled', 'c
 
 /**
  * Interprets an issue_ticket / lookup response.
- * ISSUED requires a PNR AND (ticket numbers OR an explicit success status). A PNR alone is NOT a ticket.
+ * ISSUED requires a PNR AND at least one ticket number. Buddha Air wraps every response in `success: true`
+ * (even a reserve), so neither a PNR nor the success flag proves a ticket exists — `ticket_no` does.
  */
 export function mapIssue(json: unknown): IssueResult {
   const err = explicitError(json);
@@ -410,20 +472,20 @@ export function mapIssue(json: unknown): IssueResult {
   const explicitFailure = err !== null || s === false || (typeof s === 'string' && FAILURE_WORDS.includes(s));
 
   if (explicitFailure) return { outcome: 'FAILED', pnr, tickets: [], message: message ?? 'Ticket issuance failed' };
-  if (pnr && (tickets.length > 0 || explicitSuccess)) return { outcome: 'ISSUED', pnr, tickets, message };
+  if (pnr && tickets.length > 0 && !explicitFailure) return { outcome: 'ISSUED', pnr, tickets, message };
   return { outcome: 'PENDING', pnr, tickets, message };
 }
 
 export function mapFlightStatus(json: unknown): FlightStatusItem[] {
   let list: unknown = json;
-  if (isObj(json)) list = pick(json, ['data', 'flights', 'result', 'results', 'items', 'flight_status']) ?? [json];
+  if (isObj(json)) list = pick(json, ['payload', 'data', 'flights', 'result', 'results', 'items', 'flight_status']) ?? [json];
   if (!Array.isArray(list)) return [];
   return list.filter(isObj).map((f) => ({
     flightNumber: str(pick(f, K.flightNo)),
     status: str(pick(f, ['flight_status', 'status', 'state'])),
-    scheduledDeparture: toHHmm(pick(f, ['scheduled_departure', 'std', 'departure_time', 'scheduled_time'])),
+    scheduledDeparture: toHHmm(pick(f, ['scheduled_departure', 'std', 'departure_time', 'scheduled_time', 'flight_time'])),
     estimatedDeparture: toHHmm(pick(f, ['estimated_departure', 'etd', 'expected_departure', 'revised_time'])),
-    remarks: str(pick(f, ['remarks', 'remark', 'note', 'message'])),
+    remarks: str(pick(f, ['flight_remarks', 'remarks', 'remark', 'note', 'message'])),
   }));
 }
 

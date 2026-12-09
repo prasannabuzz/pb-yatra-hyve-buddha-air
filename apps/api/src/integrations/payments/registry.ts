@@ -26,8 +26,9 @@ export class PaymentRegistry {
     if (!g) throw new AppError('PAYMENT_GATEWAY_NOT_CONFIGURED', `Payment gateway "${code}" unknown`);
     return g;
   }
-  available(): IPaymentGateway[] {
-    return [...this.gateways.values()].filter((g) => g.isConfigured());
+  /** Configured gateways, optionally only those able to charge `currency`. */
+  available(currency?: string): IPaymentGateway[] {
+    return [...this.gateways.values()].filter((g) => g.isConfigured() && (!currency || g.currencies.includes(currency.toUpperCase())));
   }
   all(): IPaymentGateway[] {
     return [...this.gateways.values()];

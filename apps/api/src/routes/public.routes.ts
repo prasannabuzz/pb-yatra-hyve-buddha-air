@@ -35,8 +35,8 @@ const searchSchema = z
     returnDate: ISO_DATE.nullish(),
     tripType: z.enum(['ONE_WAY', 'ROUND_TRIP']),
     nationality: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).default('NP'),
-    adults: z.coerce.number().int().min(1).max(9),
-    children: z.coerce.number().int().min(0).max(9).default(0),
+    adults: z.coerce.number().int().min(1).max(8),
+    children: z.coerce.number().int().min(0).max(7).default(0),
     infants: z.coerce.number().int().min(0).max(9).default(0),
   })
   .superRefine((v, ctx) => {
@@ -47,14 +47,15 @@ const searchSchema = z
       if (!v.returnDate) ctx.addIssue({ code: 'custom', path: ['returnDate'], message: 'Return date is required' });
       else if (v.returnDate < v.departureDate) ctx.addIssue({ code: 'custom', path: ['returnDate'], message: 'Return must be after departure' });
     }
-    if (v.adults + v.children > 9) ctx.addIssue({ code: 'custom', path: ['adults'], message: 'Maximum 9 passengers per booking' });
+    // Buddha Air rejects more than 8 travellers per search ("Maximum number of travellers is 8").
+    if (v.adults + v.children > 8) ctx.addIssue({ code: 'custom', path: ['adults'], message: 'Maximum 8 passengers per booking' });
     if (v.infants > v.adults) ctx.addIssue({ code: 'custom', path: ['infants'], message: 'Each infant must travel with an adult' });
   });
 
 const createBookingSchema = z.object({
   outboundOfferId: z.string().uuid(),
   inboundOfferId: z.string().uuid().nullish(),
-  passengers: z.array(passengerSchema).min(1).max(9),
+  passengers: z.array(passengerSchema).min(1).max(8),
   contact: contactSchema,
 });
 
@@ -90,7 +91,7 @@ export function publicRoutes(): Router {
         environment: p.environment(),
         capabilities: p.capabilities,
       })),
-      paymentMethods: ctx.payments.available().map((g) => ({ code: g.code, name: g.displayName, environment: g.environment() })),
+      paymentMethods: ctx.payments.available().map((g) => ({ code: g.code, name: g.displayName, environment: g.environment(), currencies: g.currencies })),
       nonProduction: ctx.env.NODE_ENV !== 'production' || ctx.airlines.all().some((p) => p.environment() !== 'production'),
     });
   });
@@ -292,11 +293,12 @@ export function publicRoutes(): Router {
     const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     const ref = esc(String(req.params.merchantRef));
     const amount = esc(String(req.query.amount ?? ''));
+    const currency = /^[A-Z]{3}$/.test(String(req.query.currency)) ? String(req.query.currency) : 'NPR';
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'");
     res.send(`<!doctype html><html><head><meta name="viewport" content="width=device-width"><title>Test payment</title></head>
 <body style="font-family:system-ui;max-width:420px;margin:48px auto;padding:0 16px">
 <div style="background:#FFF4D6;border:1px solid #E7C35A;padding:12px;border-radius:8px;margin-bottom:16px"><b>Development test gateway</b><br/>No real money moves. Disabled in production.</div>
-<h2>Pay NPR ${amount}</h2><p>Payment reference ${ref}</p>
+<h2>Pay ${currency} ${amount}</h2><p>Payment reference ${ref}</p>
 <form method="post" action="/api/payments/dev/checkout/${ref}"><input type="hidden" name="outcome" value="SUCCESS"/><button style="padding:12px 20px;font-size:16px;width:100%;margin-bottom:8px">Simulate successful payment</button></form>
 <form method="post" action="/api/payments/dev/checkout/${ref}"><input type="hidden" name="outcome" value="FAILED"/><button style="padding:12px 20px;font-size:16px;width:100%">Simulate failed payment</button></form>
 </body></html>`);

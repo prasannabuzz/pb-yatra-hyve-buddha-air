@@ -1,6 +1,7 @@
 export interface PaymentInitiationInput {
   merchantReference: string;
-  amount: number; // NPR
+  amount: number; // in `currency`
+  currency: string;
   bookingReference: string;
   contact: { name: string; email: string; phone: string };
   successUrl: string;
@@ -26,13 +27,14 @@ export interface VerificationInput {
   merchantReference: string;
   gatewayReference: string | null;
   amount: number;
+  currency?: string;
   bookingId: string;
 }
 
 export interface VerificationResult {
   status: 'SUCCESS' | 'PENDING' | 'FAILED';
   gatewayReference: string | null;
-  amount: number | null; // verified amount in NPR
+  amount: number | null; // verified amount, in the payment's currency
   message: string | null;
   raw: unknown;
 }
@@ -40,6 +42,12 @@ export interface VerificationResult {
 export interface IPaymentGateway {
   readonly code: string;
   readonly displayName: string;
+  /**
+   * Currencies this gateway can charge. eSewa and Khalti are NPR only; add an international card gateway
+   * (Stripe, PayPal, NIC Asia/Fonepay international, …) by implementing this interface with `['USD']`
+   * and registering it in registry.ts — checkout then offers it automatically for USD bookings.
+   */
+  readonly currencies: readonly string[];
   isConfigured(): boolean;
   environment(): string;
   initiate(input: PaymentInitiationInput): Promise<PaymentInitiation>;

@@ -78,6 +78,10 @@ const EnvSchema = z.object({
   FARE_COMMISSION_CHILD_NPR: z.coerce.number().min(0).default(0),
   /** eYatra convenience fee per pax on top of Net Fare. */
   PLATFORM_SERVICE_FEE_NPR: z.coerce.number().min(0).default(0),
+  /** Same three settings for fares the airline quotes in USD (foreign nationals). Amounts are USD, per pax. */
+  FARE_COMMISSION_ADULT_USD: z.coerce.number().min(0).default(0),
+  FARE_COMMISSION_CHILD_USD: z.coerce.number().min(0).default(0),
+  PLATFORM_SERVICE_FEE_USD: z.coerce.number().min(0).default(0),
   SEARCH_OFFER_TTL_MINUTES: z.coerce.number().int().positive().default(15),
   AIRPORT_CACHE_MINUTES: z.coerce.number().int().positive().default(360),
 

@@ -6,7 +6,7 @@ import { StatusPill } from '@eyatra/ui';
 import { Alert, Button, Card, EmptyState, Field, Input, Skeleton } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
-import { fmtDate, npr } from '../lib/format';
+import { fmtDate, money } from '../lib/format';
 import { isDemo } from '../lib/mode';
 
 export function BookingRow({ b }: { b: BookingSummary }) {
@@ -31,7 +31,7 @@ export function BookingRow({ b }: { b: BookingSummary }) {
         <p className="truncate text-sm text-ink-soft">
           {s && `${s.flightNumber} · ${s.departureTime ?? ''} · `}
           {b.reference}
-          {b.pnr ? ` · PNR ${b.pnr}` : ''} · {npr(b.totalAmount)}
+          {b.pnr ? ` · PNR ${b.pnr}` : ''} · {money(b.totalAmount, b.currency)}
         </p>
       </div>
       <StatusPill status={b.status} label={b.statusLabel} className="hidden sm:inline-flex" />

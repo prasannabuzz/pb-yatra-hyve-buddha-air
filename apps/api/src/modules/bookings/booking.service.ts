@@ -28,7 +28,10 @@ export interface CreateBookingInput {
 }
 
 function combinePricing(offers: FlightOffer[], q: SearchQuery, ctx: AppContext) {
-  const priced = offers.map((o) => priceOffer(o, { adults: q.adults, children: q.children }, pricingPolicy(ctx)));
+  if (new Set(offers.map((o) => o.currency)).size > 1) {
+    throw new AppError('VALIDATION_ERROR', 'Outbound and return flights are quoted in different currencies. Please search again.');
+  }
+  const priced = offers.map((o) => priceOffer(o, { adults: q.adults, children: q.children }, pricingPolicy(ctx, o.currency)));
   // Merge per-pax breakdown across segments.
   const merged = new Map<string, FareBreakdown>();
   for (const p of priced) {

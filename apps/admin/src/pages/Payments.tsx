@@ -5,7 +5,7 @@ import { dt, get, npr } from '../api';
 import { Btn, DataTable, Drawer, ErrorNote, KV, Loading, PageHeader, Pagination, Panel, SearchBox, SelectSm, StatCard, Status, Tabs } from '../ui';
 
 interface PaymentRow {
-  payment: { id: string; gateway: string; merchantReference: string; gatewayReference: string | null; status: string; amount: number; verifiedAmount: number | null; failureReason: string | null; createdAt: string; verifiedAt: string | null };
+  payment: { id: string; gateway: string; merchantReference: string; gatewayReference: string | null; status: string; amount: number; currency?: string; verifiedAmount: number | null; failureReason: string | null; createdAt: string; verifiedAt: string | null };
   reference: string;
   customer?: string;
   refund?: { status: string; amount: number } | null;
@@ -115,10 +115,10 @@ export function PaymentsPage() {
                 { key: 'ref', label: 'Booking', sort: (r) => r.reference, render: (r) => <Link to={`/bookings/${r.reference}`} onClick={(e) => e.stopPropagation()} className="font-bold text-brand-700">{r.reference}</Link> },
                 { key: 'cust', label: 'Customer', sort: (r) => r.customer ?? '', render: (r) => r.customer ?? <span className="text-ink-faint">—</span> },
                 { key: 'gw', label: 'Provider', sort: (r) => r.payment.gateway, render: (r) => <Gateway code={r.payment.gateway} /> },
-                { key: 'amt', label: 'Amount', className: 'text-right', sort: (r) => r.payment.amount, render: (r) => <span className="font-semibold tabular">{npr(r.payment.verifiedAmount ?? r.payment.amount)}</span> },
+                { key: 'amt', label: 'Amount', className: 'text-right', sort: (r) => r.payment.amount, render: (r) => <span className="font-semibold tabular">{npr(r.payment.verifiedAmount ?? r.payment.amount, r.payment.currency)}</span> },
                 { key: 'at', label: 'Payment date', sort: (r) => r.payment.createdAt, render: (r) => <span className="text-ink-soft">{dt(r.payment.createdAt)}</span> },
                 { key: 'st', label: 'Status', sort: (r) => r.payment.status, render: (r) => <Status s={r.payment.status} /> },
-                { key: 'rf', label: 'Refund', render: (r) => (r.refund ? <Status s={r.refund.status} label={`${r.refund.status === 'PROCESSED' ? 'Refunded' : 'Refund pending'} · ${npr(r.refund.amount)}`} /> : r.refund === null ? <span className="text-ink-faint">—</span> : <span className="text-ink-faint">See refunds</span>) },
+                { key: 'rf', label: 'Refund', render: (r) => (r.refund ? <Status s={r.refund.status} label={`${r.refund.status === 'PROCESSED' ? 'Refunded' : 'Refund pending'} · ${npr(r.refund.amount, r.payment.currency)}`} /> : r.refund === null ? <span className="text-ink-faint">—</span> : <span className="text-ink-faint">See refunds</span>) },
               ]}
             />
             <Pagination page={page} pageSize={25} total={data.total} onPage={(p) => set('page', String(p))} />
@@ -133,8 +133,8 @@ export function PaymentsPage() {
             items={[
               ['Status', <Status s={open.payment.status} />],
               ['Provider', <Gateway code={open.payment.gateway} />],
-              ['Amount requested', npr(open.payment.amount)],
-              ['Amount verified', npr(open.payment.verifiedAmount)],
+              ['Amount requested', npr(open.payment.amount, open.payment.currency)],
+              ['Amount verified', npr(open.payment.verifiedAmount, open.payment.currency)],
               ['Merchant reference', <span className="font-mono text-xs">{open.payment.merchantReference}</span>],
               ['Gateway reference', <span className="font-mono text-xs">{open.payment.gatewayReference ?? '—'}</span>],
               ['Initiated', dt(open.payment.createdAt)],

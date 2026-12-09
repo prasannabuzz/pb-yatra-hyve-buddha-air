@@ -82,6 +82,7 @@ export async function toSummary(ctx: AppContext, b: BookingRow): Promise<Booking
       gateway: p.gateway,
       status: p.status as PaymentStatus,
       amount: p.amount,
+      currency: p.currency,
       reference: p.merchantReference,
       createdAt: p.createdAt.toISOString(),
       verifiedAt: p.verifiedAt?.toISOString() ?? null,

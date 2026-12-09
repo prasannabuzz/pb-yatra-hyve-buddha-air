@@ -7,7 +7,7 @@ import { FareTable } from '../components/FlightCard';
 import { Alert, Button, ButtonLink, Card, Spinner, Stepper } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError, eticketUrl, goToGateway, invoiceUrl } from '../lib/api';
-import { fmtDate, npr } from '../lib/format';
+import { fmtDate, money } from '../lib/format';
 
 const POLL_STATUSES = new Set(['PAYMENT_PENDING', 'PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING', 'RESERVATION_PENDING']);
 
@@ -45,7 +45,7 @@ function ConfirmationTrack({ b }: { b: BookingSummary }) {
   const ticket: StepState = tickets.length && ['TICKETED', 'CANCELLATION_REQUESTED'].includes(s) ? 'done' : s === 'TICKETING_FAILED' ? 'failed' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'active' : 'pending';
   const items: { title: string; state: StepState; detail: ReactNode; Icon: typeof Armchair }[] = [
     { title: 'Reservation', state: reservation, Icon: Armchair, detail: b.pnr ? <>Seat held · PNR <b className="tracking-wider text-ink">{b.pnr}</b></> : reservation === 'failed' ? 'Seat could not be held' : 'Waiting for the airline' },
-    { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{npr(paid.amount)} via {paid.gateway} · verified</> : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? 'Confirming with provider…' : 'Awaiting payment') : 'After reservation' },
+    { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{money(paid.amount, paid.currency)} via {paid.gateway} · verified</> : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? 'Confirming with provider…' : 'Awaiting payment') : 'After reservation' },
     { title: 'Ticket issuance', state: ticket, Icon: Ticket, detail: ticket === 'done' ? `${tickets.length} e-ticket${tickets.length > 1 ? 's' : ''} issued` : ticket === 'failed' ? 'Needs attention — payment safe' : ticket === 'active' ? 'Airline is issuing…' : 'After payment' },
   ];
   return (
@@ -130,7 +130,8 @@ export function BookingPage() {
     return () => clearTimeout(t);
   }, [b, load, ref]);
 
-  const methods = meta?.paymentMethods ?? [];
+  // Only gateways that can charge the booking's currency (eSewa / Khalti are NPR only).
+  const methods = (meta?.paymentMethods ?? []).filter((m) => !m.currencies || !b || m.currencies.includes(b.currency));
   useEffect(() => {
     if (!method && methods.length) setMethod(methods[0].code);
   }, [methods, method]);
@@ -212,7 +213,7 @@ export function BookingPage() {
               action={
                 <div className="flex flex-wrap gap-2">
                   <Button variant="accent" loading={busy === 'reserve'} onClick={() => act('reserve', async () => { setB((await api.reserve(b.reference)).booking); setFareChange(null); })}>
-                    {fareChange ? `Accept ${npr(fareChange.newTotal)} & hold seat` : 'Hold my seat'}
+                    {fareChange ? `Accept ${money(fareChange.newTotal, b.currency)} & hold seat` : 'Hold my seat'}
                   </Button>
                   <Button variant="secondary" loading={busy === 'cancel'} onClick={() => act('cancel', async () => setB((await api.cancel(b.reference, 'Declined')).booking))}>
                     Cancel
@@ -222,7 +223,7 @@ export function BookingPage() {
             >
               {fareChange ? (
                 <>
-                  Previous total {npr(fareChange.previousTotal)} → new total <b>{npr(fareChange.newTotal)}</b>. Nothing has been charged.
+                  Previous total {money(fareChange.previousTotal, b.currency)} → new total <b>{money(fareChange.newTotal, b.currency)}</b>. Nothing has been charged.
                 </>
               ) : (
                 'We need to confirm availability with the airline before you can pay.'
@@ -237,7 +238,7 @@ export function BookingPage() {
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Reservation confirmed · not yet ticketed</p>
                   <h2 className="flex items-center gap-2 text-lg font-extrabold text-ink">
-                    <Wallet className="h-5 w-5 text-brand-600" /> Complete payment · {npr(b.totalAmount)}
+                    <Wallet className="h-5 w-5 text-brand-600" /> Complete payment · {money(b.totalAmount, b.currency)}
                   </h2>
                 </div>
                 {countdown && (
@@ -254,7 +255,9 @@ export function BookingPage() {
                 )}
                 {methods.length === 0 ? (
                   <Alert tone="warning" title="Online payment is not available">
-                    No payment provider is configured. Please contact eYatra support to complete this booking.
+                    {b.currency !== 'NPR'
+                      ? `We can't take ${b.currency} payments online yet. Your seat is held — please contact eYatra support to pay and complete this booking.`
+                      : 'No payment provider is configured. Please contact eYatra support to complete this booking.'}
                   </Alert>
                 ) : (
                   <>
@@ -282,7 +285,7 @@ export function BookingPage() {
                         <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" /> You’ll be redirected to the provider. Your ticket is issued only after we verify the payment with them directly.
                       </p>
                       <Button variant="accent" size="lg" disabled={!method} loading={!!busy && busy.startsWith('pay-')} onClick={() => method && act(`pay-${method}`, async () => goToGateway((await api.pay(b.reference, method)).initiation))} className="shrink-0">
-                        Pay {npr(b.totalAmount)}
+                        Pay {money(b.totalAmount, b.currency)}
                       </Button>
                     </div>
                   </>
@@ -412,7 +415,7 @@ export function BookingPage() {
           )}
           {b.refund && (
             <Alert tone={b.refund.status === 'PROCESSED' ? 'success' : 'info'} title={`Refund ${b.refund.status === 'PROCESSED' ? 'sent' : 'in progress'}`}>
-              {npr(b.refund.amount)} to your original payment method.
+              {money(b.refund.amount, b.currency)} to your original payment method.
             </Alert>
           )}
 
@@ -452,7 +455,7 @@ export function BookingPage() {
             <h2 className="mb-3 font-bold text-ink">
               Fare breakdown <span className="text-sm font-normal text-ink-faint">· {paxCount} traveller{paxCount > 1 ? 's' : ''}</span>
             </h2>
-            <FareTable breakdown={b.fareBreakdown} total={b.totalAmount} />
+            <FareTable breakdown={b.fareBreakdown} total={b.totalAmount} currency={b.currency} />
           </Card>
           <Card className="p-5">
             <h2 className="mb-3 font-bold text-ink">Payment details</h2>
@@ -467,7 +470,7 @@ export function BookingPage() {
                       <StatusPill status={p.status} />
                     </div>
                     <p className="mt-1 text-xs text-ink-faint">
-                      {npr(p.amount)} · {new Date(p.createdAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
+                      {money(p.amount, p.currency)} · {new Date(p.createdAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
                     </p>
                     <p className="font-mono text-[11px] text-ink-faint">{p.reference}</p>
                   </li>

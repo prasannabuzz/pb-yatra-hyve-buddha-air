@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpDown, CalendarDays, Info, Minus, Plane, PlaneLanding, PlaneTakeoff, Plus, Search, Users, X } from 'lucide-react';
+import { ArrowUpDown, CalendarDays, Check, ChevronDown, Globe2, Info, Minus, Plane, PlaneLanding, PlaneTakeoff, Plus, Search, Ticket, Users, X } from 'lucide-react';
 import type { Airport } from '@eyatra/shared';
 import { cx } from '@eyatra/ui';
 import { useApp } from '../lib/app-context';
@@ -11,17 +11,18 @@ import { searchToQuery } from '../lib/store';
 import { DatePicker } from './DatePicker';
 import { Button, Segmented } from './ui';
 
+/** The airline prices by nationality: Nepali and Indian fares are quoted in NPR, other foreign nationals in USD. */
 const NATIONALITIES = [
-  { code: 'NP', label: 'Nepali' },
-  { code: 'IN', label: 'Indian' },
-  { code: 'US', label: 'Foreign national' },
+  { code: 'NP', label: 'Nepali', hint: 'Nepali citizens · fares in NPR' },
+  { code: 'IN', label: 'Indian', hint: 'Indian nationals · fares in NPR' },
+  { code: 'US', label: 'Foreign national', hint: 'All other nationalities · fares in USD' },
 ];
 
 /* ------------------------------------------------------------ field shell */
 
 function Cell({ label, icon, children, className, active, error }: { label: string; icon: ReactNode; children: ReactNode; className?: string; active?: boolean; error?: boolean }) {
   return (
-    <div className={cx('relative rounded-2xl bg-white px-4 py-3 ring-1 ring-inset transition-shadow', error ? 'ring-rhodo-500' : active ? 'ring-2 ring-brand-500' : 'ring-line-strong hover:ring-brand-300', className)}>
+    <div className={cx('relative h-full rounded-2xl bg-white px-4 py-3 ring-1 ring-inset transition-shadow', error ? 'ring-rhodo-500' : active ? 'ring-2 ring-brand-500' : 'ring-line-strong hover:ring-brand-300', className)}>
       <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-faint">
         {icon}
         {label}
@@ -68,7 +69,7 @@ function AirportPicker({ label, icon, value, onChange, airports, exclude, invali
   };
 
   return (
-    <div ref={ref} className="relative min-w-0">
+    <div ref={ref} className="relative h-full min-w-0">
       <Cell label={label} icon={icon} active={open} error={invalid} className="cursor-text" >
         <label htmlFor={id} className="sr-only">
           {label}
@@ -170,6 +171,93 @@ function Counter({ label, hint, value, min, max, onChange, disabled }: { label: 
   );
 }
 
+/* --------------------------------------------------------------- fare type */
+
+/** Same trigger, list and keyboard behaviour as the airport pickers. */
+function FareTypePicker({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+  const id = useId();
+  const selected = NATIONALITIES.find((n) => n.code === value) ?? NATIONALITIES[0];
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, []);
+
+  const choose = (code: string) => {
+    onChange(code);
+    setOpen(false);
+  };
+  const openList = () => {
+    setActive(Math.max(0, NATIONALITIES.findIndex((n) => n.code === value)));
+    setOpen(true);
+  };
+
+  return (
+    <div ref={ref} className="relative min-w-[11.5rem]">
+      <button
+        type="button"
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+        aria-activedescendant={open ? `${id}-opt-${active}` : undefined}
+        aria-label="Fare type — passenger nationality (affects fare and currency)"
+        className="block w-full text-left"
+        onClick={() => (open ? setOpen(false) : openList())}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!open) openList();
+            else setActive((a) => Math.min(Math.max(a + (e.key === 'ArrowDown' ? 1 : -1), 0), NATIONALITIES.length - 1));
+          } else if ((e.key === 'Enter' || e.key === ' ') && open) {
+            e.preventDefault();
+            choose(NATIONALITIES[active].code);
+          } else if (e.key === 'Escape') setOpen(false);
+          else if (e.key === 'Tab') setOpen(false);
+        }}
+      >
+        <Cell label="Fare type" icon={<Ticket className="h-3.5 w-3.5" />} active={open} className="py-2">
+          <span className="flex items-center justify-between gap-2">
+            <span className="block truncate text-base font-extrabold text-ink">{selected.label}</span>
+            <ChevronDown className={cx('h-4 w-4 shrink-0 text-ink-faint transition-transform', open && 'rotate-180')} aria-hidden />
+          </span>
+        </Cell>
+      </button>
+      {open && (
+        <ul id={`${id}-list`} role="listbox" aria-label="Fare type" className="absolute right-0 top-full z-30 mt-2 max-h-80 w-full min-w-[18rem] animate-slide-up overflow-auto rounded-2xl border border-line bg-white p-1.5 shadow-[var(--shadow-float)]">
+          {NATIONALITIES.map((n, i) => (
+            <li
+              key={n.code}
+              id={`${id}-opt-${i}`}
+              role="option"
+              aria-selected={n.code === value}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(n.code);
+              }}
+              onMouseEnter={() => setActive(i)}
+              className={cx('flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5', i === active && 'bg-brand-50')}
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-mist text-ink-faint">
+                <Globe2 className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold text-ink">{n.label}</span>
+                <span className="block truncate text-xs text-ink-faint">{n.hint}</span>
+              </span>
+              {n.code === value && <Check className="h-4 w-4 shrink-0 text-brand-700" aria-hidden />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------- form */
 
 export function SearchForm({ initial, compact = false, onSubmitted }: { initial?: SearchParams | null; compact?: boolean; onSubmitted?: () => void }) {
@@ -233,16 +321,7 @@ export function SearchForm({ initial, compact = false, onSubmitted }: { initial?
             { value: 'ROUND_TRIP', label: 'Round trip', disabled: !roundTripSupported },
           ]}
         />
-        <label className="flex items-center gap-2 text-sm text-ink-soft">
-          <span>Fare type</span>
-          <select value={p.nationality} onChange={(e) => set('nationality', e.target.value)} className="rounded-xl border border-line-strong bg-white py-1.5 pl-2.5 pr-7 text-sm font-semibold text-ink" aria-label="Passenger nationality (affects fare)">
-            {NATIONALITIES.map((n) => (
-              <option key={n.code} value={n.code}>
-                {n.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <FareTypePicker value={p.nationality} onChange={(c) => set('nationality', c)} />
       </div>
 
       <div className={cx('grid gap-2.5', compact ? 'lg:grid-cols-[1fr_1fr_1.25fr_0.9fr_auto]' : 'lg:grid-cols-[1fr_1fr_1.3fr_0.95fr]')}>
@@ -262,15 +341,15 @@ export function SearchForm({ initial, compact = false, onSubmitted }: { initial?
 
         {/* Dates */}
         <div className="relative">
-          <div className="grid grid-cols-2 gap-2.5">
-            <button type="button" onClick={() => setCal('start')} className="text-left" aria-haspopup="dialog" aria-expanded={cal === 'start'}>
+          <div className="grid h-full grid-cols-2 gap-2.5">
+            <button type="button" onClick={() => setCal('start')} className="block h-full w-full text-left" aria-haspopup="dialog" aria-expanded={cal === 'start'}>
               <Cell label="Departure" icon={<CalendarDays className="h-3.5 w-3.5" />} active={cal === 'start'} error={error?.field === 'date'}>
                 <span className="mt-0.5 block text-lg font-extrabold text-ink">{fmtDate(p.departureDate, { day: 'numeric', month: 'short' })}</span>
                 <span className="block text-xs text-ink-faint">{fmtDate(p.departureDate, { weekday: 'long' })}</span>
               </Cell>
             </button>
             {round ? (
-              <button type="button" onClick={() => setCal('end')} className="text-left" aria-haspopup="dialog" aria-expanded={cal === 'end'}>
+              <button type="button" onClick={() => setCal('end')} className="block h-full w-full text-left" aria-haspopup="dialog" aria-expanded={cal === 'end'}>
                 <Cell label="Return" icon={<CalendarDays className="h-3.5 w-3.5" />} active={cal === 'end'} error={error?.field === 'return'}>
                   <span className="mt-0.5 block text-lg font-extrabold text-ink">{p.returnDate ? fmtDate(p.returnDate, { day: 'numeric', month: 'short' }) : 'Add date'}</span>
                   <span className="flex items-center justify-between text-xs text-ink-faint">
@@ -279,10 +358,10 @@ export function SearchForm({ initial, compact = false, onSubmitted }: { initial?
                 </Cell>
               </button>
             ) : (
-              <button type="button" disabled={!roundTripSupported} onClick={() => (setTrip('ROUND_TRIP'), setCal('end'))} className="text-left disabled:opacity-50">
+              <button type="button" disabled={!roundTripSupported} onClick={() => (setTrip('ROUND_TRIP'), setCal('end'))} className="block h-full w-full text-left disabled:opacity-50">
                 <Cell label="Return" icon={<CalendarDays className="h-3.5 w-3.5" />} className="border-dashed">
-                  <span className="mt-0.5 block text-base font-bold text-brand-700">+ Add return</span>
-                  <span className="block text-xs text-ink-faint">Save time on the way back</span>
+                  <span className="mt-0.5 block text-lg font-extrabold text-brand-700">+ Add return</span>
+                  <span className="block truncate text-xs text-ink-faint">Save time on the way back</span>
                 </Cell>
               </button>
             )}
@@ -314,8 +393,8 @@ export function SearchForm({ initial, compact = false, onSubmitted }: { initial?
         </div>
 
         {/* Travellers */}
-        <div ref={paxRef} className="relative">
-          <button type="button" onClick={() => setPaxOpen((o) => !o)} aria-expanded={paxOpen} aria-haspopup="dialog" className="w-full text-left">
+        <div ref={paxRef} className="relative h-full">
+          <button type="button" onClick={() => setPaxOpen((o) => !o)} aria-expanded={paxOpen} aria-haspopup="dialog" className="block h-full w-full text-left">
             <Cell label="Travellers" icon={<Users className="h-3.5 w-3.5" />} active={paxOpen}>
               <span className="mt-0.5 block text-lg font-extrabold text-ink">
                 {total} {total === 1 ? 'Traveller' : 'Travellers'}
@@ -329,8 +408,8 @@ export function SearchForm({ initial, compact = false, onSubmitted }: { initial?
           </button>
           {paxOpen && (
             <div role="dialog" aria-label="Travellers" className="absolute right-0 top-full z-30 mt-2 w-[min(340px,calc(100vw-2rem))] animate-slide-up divide-y divide-line rounded-3xl border border-line bg-white px-5 py-1 shadow-[var(--shadow-float)]">
-              <Counter label="Adults" hint="12 years and above" value={p.adults} min={1} max={9 - p.children} onChange={(n) => set('adults', n)} />
-              <Counter label="Children" hint="2–11 years" value={p.children} min={0} max={9 - p.adults} onChange={(n) => set('children', n)} />
+              <Counter label="Adults" hint="12 years and above" value={p.adults} min={1} max={8 - p.children} onChange={(n) => set('adults', n)} />
+              <Counter label="Children" hint="2–11 years" value={p.children} min={0} max={8 - p.adults} onChange={(n) => set('children', n)} />
               <Counter label="Infants" hint="Under 2 years, on lap" value={p.infants} min={0} max={infantsSupported ? p.adults : 0} onChange={(n) => set('infants', n)} disabled={!infantsSupported} />
               {!infantsSupported && <p className="py-3 text-xs leading-relaxed text-ink-soft">Infants can’t be booked online with our current airline partner. Book adults and children here, then contact the airline to add an infant.</p>}
               <div className="py-3">

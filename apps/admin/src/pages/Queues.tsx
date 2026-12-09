@@ -119,7 +119,7 @@ function BookingDrawer({ reference, onClose, mode }: { reference: string | null;
               ['Reservation', <Status s={res?.status ?? reservationStatus(b.status)} />],
               ['Hold expires', dt(res?.holdExpiresAt ?? b.holdExpiresAt)],
               ['Payment', <Status s={paymentOf({ ...(b as any), segments: [], adults: 0, children: 0, contactName: '' })} />],
-              ['Amount', npr(b.totalAmount)],
+              ['Amount', npr(b.totalAmount, (b as { currency?: string }).currency)],
             ]}
           />
           <div>
@@ -255,7 +255,7 @@ export function ReservationsPage() {
         paxCol,
         flightCol,
         { key: 'pay', label: 'Payment', render: (r) => <Status s={paymentOf(r)} /> },
-        { key: 'amt', label: 'Amount', className: 'text-right', sort: (r) => r.totalAmount, render: (r) => <span className="tabular">{npr(r.totalAmount)}</span> },
+        { key: 'amt', label: 'Amount', className: 'text-right', sort: (r) => r.totalAmount, render: (r) => <span className="tabular">{npr(r.totalAmount, r.currency)}</span> },
       ]}
     />
   );

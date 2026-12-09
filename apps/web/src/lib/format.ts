@@ -1,4 +1,9 @@
-export const npr = (n: number) => `NPR ${n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+import { formatMoney } from '@eyatra/shared';
+
+/** Money in the currency the airline quoted (NPR or USD). Never convert between them. */
+export const money = (n: number, currency: string = 'NPR') => formatMoney(n, currency);
+/** NPR only — kept for places that are NPR by definition. */
+export const npr = (n: number) => formatMoney(n, 'NPR');
 
 export function fmtDate(d: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) {
   return new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', opts);
