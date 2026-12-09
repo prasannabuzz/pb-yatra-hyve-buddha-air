@@ -34,7 +34,7 @@ function Cell({ label, icon, children, className, active, error }: { label: stri
 
 /* --------------------------------------------------------- airport picker */
 
-function AirportPicker({ label, icon, value, onChange, airports, exclude, invalid }: { label: string; icon: ReactNode; value: string; onChange: (code: string) => void; airports: Airport[]; exclude?: string; invalid?: boolean }) {
+export function AirportPicker({ label, icon, value, onChange, airports, exclude, invalid }: { label: string; icon: ReactNode; value: string; onChange: (code: string) => void; airports: Airport[]; exclude?: string; invalid?: boolean }) {
   const id = useId();
   const selected = airports.find((a) => a.code === value);
   const [query, setQuery] = useState('');

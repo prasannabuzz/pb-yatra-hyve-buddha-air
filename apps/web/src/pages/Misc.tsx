@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { ArrowLeft, BadgeCheck, CheckCircle2, Clock, Eye, EyeOff, KeyRound, LifeBuoy, Mail, Phone, Plane, PlaneTakeoff, Search, ShieldCheck, Ticket, UserRound } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, CheckCircle2, Clock, Eye, EyeOff, KeyRound, LifeBuoy, Mail, Phone, Plane, PlaneLanding, PlaneTakeoff, Search, ShieldCheck, Ticket, UserRound } from 'lucide-react';
 import type { Airport, BookingSummary } from '@eyatra/shared';
 import { DemoTag, Logo, StatusPill, cx } from '@eyatra/ui';
 import { Alert, Button, Card, EmptyState, Field, Input, Segmented, Select, Skeleton } from '../components/ui';
 import { HeroBackdrop } from '../components/Artwork';
+import { AirportPicker } from '../components/SearchForm';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
 import { cms, useCms, useContact, useSeo } from '../lib/cms';
@@ -38,35 +39,16 @@ export function FlightStatusPage() {
       setBusy(false);
     }
   };
-  const opts = (exclude: string) =>
-    airports
-      .filter((a: Airport) => a.code !== exclude)
-      .map((a) => (
-        <option key={a.code} value={a.code}>
-          {a.name} ({a.code})
-        </option>
-      ));
-
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Flight status</p>
       <h1 className="mt-1 text-3xl font-extrabold text-ink">Is my flight on time?</h1>
       <p className="mt-1 text-ink-soft">Today’s departure information, straight from the airline.</p>
       <Card className="mt-6 p-5">
-        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-          <Field label="From" htmlFor="fs-from">
-            <Select id="fs-from" value={from} onChange={(e) => setFrom(e.target.value)}>
-              <option value="">Select</option>
-              {opts(to)}
-            </Select>
-          </Field>
-          <Field label="To" htmlFor="fs-to">
-            <Select id="fs-to" value={to} onChange={(e) => setTo(e.target.value)}>
-              <option value="">Select</option>
-              {opts(from)}
-            </Select>
-          </Field>
-          <Button type="submit" size="lg" className="h-12" loading={busy}>
+        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-stretch">
+          <AirportPicker label="From" icon={<PlaneTakeoff className="h-3.5 w-3.5" />} value={from} onChange={setFrom} airports={airports} exclude={to} />
+          <AirportPicker label="To" icon={<PlaneLanding className="h-3.5 w-3.5" />} value={to} onChange={setTo} airports={airports} exclude={from} />
+          <Button type="submit" size="lg" className="h-auto min-h-[4.25rem]" loading={busy}>
             <Search className="h-4 w-4" /> Check status
           </Button>
         </form>
