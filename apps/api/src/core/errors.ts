@@ -1,0 +1,58 @@
+export type ErrorCode =
+  | 'VALIDATION_ERROR'
+  | 'NOT_FOUND'
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'CONFLICT'
+  | 'RATE_LIMITED'
+  | 'INVALID_STATE_TRANSITION'
+  | 'PROVIDER_NOT_CONFIGURED'
+  | 'PROVIDER_UNAVAILABLE'
+  | 'PROVIDER_TIMEOUT'
+  | 'PROVIDER_INVALID_RESPONSE'
+  | 'PROVIDER_REJECTED'
+  | 'CAPABILITY_NOT_SUPPORTED'
+  | 'FLIGHT_UNAVAILABLE'
+  | 'FARE_CHANGED'
+  | 'OFFER_EXPIRED'
+  | 'HOLD_EXPIRED'
+  | 'PAYMENT_GATEWAY_NOT_CONFIGURED'
+  | 'PAYMENT_VERIFICATION_FAILED'
+  | 'INTERNAL_ERROR';
+
+const STATUS: Record<ErrorCode, number> = {
+  VALIDATION_ERROR: 400,
+  NOT_FOUND: 404,
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
+  CONFLICT: 409,
+  RATE_LIMITED: 429,
+  INVALID_STATE_TRANSITION: 409,
+  PROVIDER_NOT_CONFIGURED: 503,
+  PROVIDER_UNAVAILABLE: 502,
+  PROVIDER_TIMEOUT: 504,
+  PROVIDER_INVALID_RESPONSE: 502,
+  PROVIDER_REJECTED: 422,
+  CAPABILITY_NOT_SUPPORTED: 422,
+  FLIGHT_UNAVAILABLE: 409,
+  FARE_CHANGED: 409,
+  OFFER_EXPIRED: 410,
+  HOLD_EXPIRED: 410,
+  PAYMENT_GATEWAY_NOT_CONFIGURED: 503,
+  PAYMENT_VERIFICATION_FAILED: 402,
+  INTERNAL_ERROR: 500,
+};
+
+export class AppError extends Error {
+  readonly status: number;
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+    this.status = STATUS[code];
+  }
+}
+
+export const isAppError = (e: unknown): e is AppError => e instanceof AppError;

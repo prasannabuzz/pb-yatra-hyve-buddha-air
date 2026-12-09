@@ -1,0 +1,44 @@
+# Production-like stack: Postgres + API + nginx (web on :8080, admin on :8081, CMS on :8082/cms).
+# Secrets come from apps/api/.env (never committed). See docs/deployment.md.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: eyatra
+      POSTGRES_USER: eyatra
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eyatra"]
+      interval: 5s
+      retries: 10
+
+  migrate:
+    build: { context: ., dockerfile: deploy/api.Dockerfile }
+    env_file: apps/api/.env
+    environment:
+      DATABASE_URL: postgres://eyatra:${POSTGRES_PASSWORD}@db:5432/eyatra
+    command: ["node", "dist/db/migrate-cli.js"]
+    depends_on: { db: { condition: service_healthy } }
+
+  api:
+    build: { context: ., dockerfile: deploy/api.Dockerfile }
+    env_file: apps/api/.env
+    environment:
+      DATABASE_URL: postgres://eyatra:${POSTGRES_PASSWORD}@db:5432/eyatra
+      TRUST_PROXY: "true"
+      MEDIA_STORAGE_DIR: /data/media
+    volumes: [media:/data/media]   # CMS uploads (bytes never go in Postgres)
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  web:
+    build: { context: ., dockerfile: deploy/web.Dockerfile }
+    ports: ["8080:8080", "8081:8081", "8082:8082"]
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  media:

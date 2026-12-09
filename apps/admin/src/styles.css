@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@import "@eyatra/ui/theme.css";
+
+@source "../../../packages/ui/src";
+
+body { @apply bg-mist text-ink font-sans antialiased; }

@@ -1,0 +1,11 @@
+{
+  "name": "@eyatra/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "eYatra design system: tokens, brand marks and status vocabulary shared by the customer site and the admin console",
+  "main": "src/index.tsx",
+  "types": "src/index.tsx",
+  "exports": { ".": "./src/index.tsx", "./theme.css": "./src/theme.css" },
+  "peerDependencies": { "react": "^19.0.0", "lucide-react": "*" }
+}

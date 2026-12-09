@@ -1,0 +1,76 @@
+/*
+ * eYatra design tokens (Tailwind v4 @theme).
+ * Imported by apps/web and apps/admin so both products share one brand.
+ */
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Brand — "Phewa teal" */
+  --color-brand-50: #EAF6F5;
+  --color-brand-100: #CFEBE8;
+  --color-brand-200: #A2D6D1;
+  --color-brand-300: #6DBDB6;
+  --color-brand-400: #3AA29A;
+  --color-brand-500: #138A85;
+  --color-brand-600: #0E716D;
+  --color-brand-700: #0B5D5B;
+  --color-brand-800: #084645;
+  --color-brand-900: #052E2D;
+  --color-brand-950: #031D1C;
+
+  /* Accent — "Marigold" (CTAs, highlights) */
+  --color-marigold-50: #FFF8EA;
+  --color-marigold-100: #FDEBC5;
+  --color-marigold-200: #FAD98F;
+  --color-marigold-300: #F7C65E;
+  --color-marigold-400: #F4B43C;
+  --color-marigold-500: #E99A16;
+  --color-marigold-600: #C97D0B;
+  --color-marigold-700: #9A5F05;
+
+  /* Sky — hero backgrounds & info */
+  --color-sky-50: #EEF7FC;
+  --color-sky-100: #D8EEF8;
+  --color-sky-200: #B4DDF1;
+  --color-sky-500: #2F8FC4;
+  --color-sky-700: #1D5E85;
+
+  /* Rhododendron — Nepal red, used sparingly for deals & danger */
+  --color-rhodo-50: #FDEEEF;
+  --color-rhodo-100: #FAD4D7;
+  --color-rhodo-500: #D23B48;
+  --color-rhodo-600: #B8202E;
+  --color-rhodo-700: #8F1823;
+
+  /* Neutrals */
+  --color-ink: #121A24;
+  --color-ink-soft: #46525F;
+  --color-ink-faint: #737F8C;
+  --color-line: #E2E7ED;
+  --color-line-strong: #CBD3DC;
+  --color-mist: #F4F6F8;
+  --color-cloud: #FAFBFC;
+
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.04);
+  --shadow-lift: 0 12px 32px -12px rgba(5, 46, 45, 0.22);
+  --shadow-float: 0 24px 64px -24px rgba(5, 46, 45, 0.42);
+
+  --animate-fade-in: fade-in 0.18s ease-out;
+  --animate-slide-up: slide-up 0.22s ease-out;
+}
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slide-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+html { -webkit-text-size-adjust: 100%; }
+:focus-visible { outline: 3px solid var(--color-marigold-400); outline-offset: 2px; border-radius: 6px; }
+.tabular { font-variant-numeric: tabular-nums; }
+.scrollbar-none { scrollbar-width: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff !important; }
+}

@@ -1,0 +1,214 @@
+{
+  "info": {
+    "_postman_id": "4761d477-c26d-4e65-90c9-0bc0c974c853",
+    "name": "ReservationApis",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "1836979"
+  },
+  "item": [
+    {
+      "name": "FlightSearch",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-SIGNATURE",
+            "value": "1319907c5f21a36b075a1b2f5ab80d6cbb8b08a27f697679263253630236de25",
+            "type": "text"
+          },
+          {
+            "key": "X-TIMESTAMP",
+            "value": "1777283425",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"B2CBUD\", // Username\n  \"password\": \"123456\", // Password\n  \"agency_id\": \"111111\", // Agency Id\n  \"sector_from\": \"KTM\",\n  \"sector_to\": \"BDP\",\n  \"departure_date\": \"2026-07-17\",\n  \"return_date\": \"2026-07-24\", // Not reuired for One way\n  \"trip_type\": \"O\", // `O` for One Way or  `R` For round trip\n  \"nationality\": \"NP\",\n  \"no_of_adult\": 1,\n  \"no_of_child\": 0,\n  \"customer_id\":\"cid123456\" // optional\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/json/external/flight-search",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "json",
+            "external",
+            "flight-search"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "FlightReserve",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"flight_search_id\": [\n    \"c9c911e4-8544-42c2-8d30-5132a3bfed0f\"\n  ],\n  \"mobile_no\": null,\n  \"email\": null,\n  \"contact_name\": null,\n  \"remarks\": null\n  }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/json/external/flight-reserve",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "json",
+            "external",
+            "flight-reserve"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "IssueTicket",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"flight_search_id\": [\n    \"5f0d78a4-2119-4ddb-bee8-bde084a34ea5\"\n  ],\n  // Passenger list should match sum of no_of_adult and no_of_child\n  \"passengers\": [\n    {\n      \"pax_type\": \"ADULT\", // `ADULT` for adult `CHILD` for child\n      \"title\": \"Mr\",\n      \"gender\": \"Male\",\n      \"first_name\": \"CCCCCC\",\n      \"last_name\": \"DDDDDDD\",\n      \"nationality\": \"NP\",\n      \"remarks\": null, // Optional\n      \"royal_club_card_number\": \"\" // Optional\n    },\n    {\n      \"pax_type\": \"ADULT\", // `ADULT` for adult `CHILD` for child\n      \"title\": \"Mr\",\n      \"gender\": \"Male\",\n      \"first_name\": \"WWWWWW\",\n      \"last_name\": \"RRRRRR\",\n      \"nationality\": \"NP\",\n      \"remarks\": null, // Optional\n      \"royal_club_card_number\": \"\" // Optional\n    },\n    {\n      \"pax_type\": \"ADULT\", // `ADULT` for adult `CHILD` for child\n      \"title\": \"Mr\",\n      \"gender\": \"Male\",\n      \"first_name\": \"AAAAAA\",\n      \"last_name\": \"BBBBBBB\",\n      \"nationality\": \"NP\",\n      \"remarks\": null, // Optional\n      \"royal_club_card_number\": \"\" // Optional\n    },\n    {\n      \"pax_type\": \"CHILD\", // `ADULT` for adult `CHILD` for child\n      \"title\": \"Mr\",\n      \"gender\": \"Male\",\n      \"first_name\": \"ZZZZZZ\",\n      \"last_name\": \"CCCCC\",\n      \"nationality\": \"NP\",\n      \"remarks\": null, // Optional\n      \"royal_club_card_number\": \"061237\" // Optional\n    }\n  ],\n  \"transaction_id\": \"45454545454\", // Optional\n  \"invoice_party\": \"string\",\n  \"pan_no\": \"string\", // Optional\n  \"contact_name\": \"Krishna\",\n  \"contact_phone\": \"9841586969\",\n  \"contact_email\": \"test@test.com\", // Optional\n  \"gateway_id\":\"\" // Optional\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/json/external/issue_ticket",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "json",
+            "external",
+            "issue_ticket"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "TransactionLookup",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/json/external/lookup/transaction/45454545454",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "json",
+            "external",
+            "lookup",
+            "transaction",
+            "45454545454"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "FlightStatus",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/json/external/flight-status/sector-pair/KTM/PKR",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "json",
+            "external",
+            "flight-status",
+            "sector-pair",
+            "KTM",
+            "PKR"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Sectors",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/json/external/sectors",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "json",
+            "external",
+            "sectors"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Download Invoice",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/json/external/download-invoice/pnr/6XAWG4",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "json",
+            "external",
+            "download-invoice",
+            "pnr",
+            "6XAWG4"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}

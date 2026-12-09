@@ -1,0 +1,23 @@
+{
+  "name": "eyatra",
+  "private": true,
+  "version": "0.1.0",
+  "description": "eYatra flight distribution and booking platform",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace @eyatra/api & npm run dev --workspace @eyatra/web & npm run dev --workspace @eyatra/admin & npm run dev --workspace @eyatra/cms & wait",
+    "dev:api": "npm run dev --workspace @eyatra/api",
+    "dev:web": "npm run dev --workspace @eyatra/web",
+    "dev:admin": "npm run dev --workspace @eyatra/admin",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspace @eyatra/api",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:cms": "npm run dev --workspace @eyatra/cms"
+  }
+}

@@ -1,0 +1,27 @@
+@import "tailwindcss";
+@import "@eyatra/ui/theme.css";
+
+@source "../../../packages/ui/src";
+/* The CMS reuses the operations console's UI kit (apps/admin/src/ui.tsx). */
+@source "../../admin/src/ui.tsx";
+
+body { @apply bg-mist text-ink font-sans antialiased; }
+
+/* Rich-text editor and rendered content */
+.prose-cms { line-height: 1.7; color: var(--color-ink-soft); }
+.prose-cms > * + * { margin-top: 0.85em; }
+.prose-cms h2 { font-size: 1.35rem; font-weight: 800; color: var(--color-ink); margin-top: 1.4em; }
+.prose-cms h3 { font-size: 1.1rem; font-weight: 700; color: var(--color-ink); margin-top: 1.2em; }
+.prose-cms h4 { font-weight: 700; color: var(--color-ink); }
+.prose-cms ul { list-style: disc; padding-left: 1.4em; }
+.prose-cms ol { list-style: decimal; padding-left: 1.4em; }
+.prose-cms a { color: var(--color-brand-700); text-decoration: underline; }
+.prose-cms blockquote { border-left: 3px solid var(--color-marigold-400); padding-left: 1em; font-style: italic; }
+.prose-cms img { max-width: 100%; border-radius: 12px; }
+.prose-cms table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+.prose-cms th, .prose-cms td { border: 1px solid var(--color-line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.prose-cms th { background: var(--color-cloud); font-weight: 700; color: var(--color-ink); }
+.prose-cms hr { border-color: var(--color-line); }
+.tiptap { outline: none; min-height: 260px; }
+.tiptap p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--color-ink-faint); float: left; height: 0; pointer-events: none; }
+.tiptap .selectedCell { background: var(--color-brand-50); }

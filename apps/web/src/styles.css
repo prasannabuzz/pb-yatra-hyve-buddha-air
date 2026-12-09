@@ -1,0 +1,26 @@
+@import "tailwindcss";
+@import "@eyatra/ui/theme.css";
+
+/* Shared design-system components and the admin console (rendered at /preview/admin). */
+@source "../../../packages/ui/src";
+@source "../../admin/src";
+
+body { @apply bg-cloud text-ink font-sans antialiased; }
+
+/* Rich text from the CMS (sanitised server-side). */
+.prose-cms { line-height: 1.75; color: var(--color-ink-soft); }
+.prose-cms > * + * { margin-top: 0.9em; }
+.prose-cms h2 { font-size: 1.5rem; font-weight: 800; color: var(--color-ink); margin-top: 1.6em; letter-spacing: -0.01em; }
+.prose-cms h3 { font-size: 1.2rem; font-weight: 700; color: var(--color-ink); margin-top: 1.3em; }
+.prose-cms h4 { font-weight: 700; color: var(--color-ink); }
+.prose-cms ul { list-style: disc; padding-left: 1.4em; }
+.prose-cms ol { list-style: decimal; padding-left: 1.4em; }
+.prose-cms li + li { margin-top: 0.3em; }
+.prose-cms a { color: var(--color-brand-700); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.prose-cms strong { color: var(--color-ink); }
+.prose-cms blockquote { border-left: 4px solid var(--color-marigold-400); padding: 0.2em 0 0.2em 1em; font-style: italic; color: var(--color-ink); }
+.prose-cms img { max-width: 100%; height: auto; border-radius: 16px; }
+.prose-cms table { width: 100%; border-collapse: collapse; font-size: 0.92em; display: block; overflow-x: auto; }
+.prose-cms th, .prose-cms td { border: 1px solid var(--color-line); padding: 8px 12px; text-align: left; vertical-align: top; }
+.prose-cms th { background: var(--color-cloud); font-weight: 700; color: var(--color-ink); }
+.prose-cms hr { border-color: var(--color-line); margin: 2em 0; }
