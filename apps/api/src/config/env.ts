@@ -92,6 +92,8 @@ const EnvSchema = z.object({
   ESEWA_SECRET_KEY: z.string().optional(),
   KHALTI_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
   KHALTI_SECRET_KEY: z.string().optional(),
+  /** Encrypts gateway credentials stored via the admin console. Defaults to a key derived from ADMIN_JWT_SECRET. */
+  SETTINGS_ENCRYPTION_KEY: z.string().min(16).optional(),
   FONEPAY_MERCHANT_CODE: z.string().optional(),
   FONEPAY_SECRET_KEY: z.string().optional(),
   /** Local-only simulated gateway. Refused in production. */

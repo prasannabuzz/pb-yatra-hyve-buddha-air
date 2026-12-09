@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { limiter } from '../core/rate-limit';
@@ -11,6 +11,7 @@ import { transition } from '../core/state-machine';
 import { ADMIN_COOKIE, hashPassword, issueAdminSession, requireAdmin, verifyPassword } from '../modules/auth/auth';
 import { syncAirports } from '../modules/airports/airports.service';
 import { getBookingByRef, toSummary } from '../modules/bookings/booking-view';
+import { GATEWAY_DEFS, GATEWAY_ORDER } from '../integrations/payments/settings';
 import { verifyPayment } from '../modules/payments/payment.service';
 import { issueTickets, reconcileIssuance } from '../modules/tickets/ticketing.service';
 import { runJobsOnce } from '../modules/jobs/reconciliation.job';
@@ -364,6 +365,41 @@ export function adminRoutes(): Router {
       });
       await audit(req, 'admin.refund.process', { type: 'refund', id }, { gatewayReference: body.gatewayReference });
       res.json({ ok: true });
+    }),
+  );
+
+  // ---------------- payment gateway management
+  // Reads are open to any admin; writes (which handle credentials) are Super Admin only. Secrets are write-only:
+  // responses say whether a secret is set, never what it is.
+  const gatewayView = (req: Request, code: string) => req.ctx.payments.settings.view(code, req.ctx.env.PUBLIC_API_URL);
+  r.get(
+    '/payment-gateways',
+    asyncHandler(async (req, res) => {
+      await req.ctx.payments.settings.load();
+      res.json({ gateways: GATEWAY_ORDER.map((c) => gatewayView(req, c)), simulatedGateway: req.ctx.payments.all().some((g) => g.code === 'dev') });
+    }),
+  );
+  const gatewayEnvValues = z.record(z.string().max(60), z.string().max(8000).nullable());
+  r.put(
+    '/payment-gateways/:code',
+    requireAdmin('SUPER_ADMIN'),
+    asyncHandler(async (req, res) => {
+      const code = String(req.params.code);
+      if (!GATEWAY_DEFS[code]) throw new AppError('NOT_FOUND', 'Unknown payment gateway');
+      const body = parse(
+        z.object({
+          enabled: z.boolean().optional(),
+          environment: z.enum(['sandbox', 'production']).optional(),
+          common: z.record(z.string().max(60), z.union([z.string().max(200), z.array(z.string().max(40)).max(20)])).optional(),
+          sandbox: gatewayEnvValues.optional(),
+          production: gatewayEnvValues.optional(),
+        }),
+        req.body,
+      );
+      const { changed } = await req.ctx.payments.settings.save(code, body, req.admin!.sub);
+      // Field names only — never values.
+      await audit(req, 'admin.payment_gateway.update', { type: 'payment_gateway', id: code }, { changed, enabled: body.enabled, environment: body.environment });
+      res.json({ gateway: gatewayView(req, code) });
     }),
   );
 

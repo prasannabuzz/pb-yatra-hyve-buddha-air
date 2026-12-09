@@ -2,7 +2,8 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Baby, Lock, Mail, Pencil, Phone, Plane, ShieldCheck, User, UserRound } from 'lucide-react';
 import type { PassengerInput, PricedOffer } from '@eyatra/shared';
-import { AirlineMonogram, cx } from '@eyatra/ui';
+import { cx } from '@eyatra/ui';
+import { AirlineLogo } from '../components/AirlineLogo';
 import { FareTable } from '../components/FlightCard';
 import { Alert, Button, Card, Checkbox, Field, Input, Select, Stepper } from '../components/ui';
 import { useApp } from '../lib/app-context';
@@ -36,7 +37,7 @@ export function SegmentSummary({ o, label }: { o: PricedOffer; label: string }) 
         <span>{fmtDate(o.departureDate)}</span>
       </div>
       <div className="flex items-center gap-3">
-        <AirlineMonogram code={o.airlineCode} size="sm" />
+        <AirlineLogo code={o.airlineCode} size="sm" />
         <div className="flex flex-1 items-center gap-2">
           <div>
             <p className="text-lg font-extrabold tabular text-ink">{o.departureTime ?? '—'}</p>

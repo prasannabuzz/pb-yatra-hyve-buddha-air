@@ -51,8 +51,7 @@ function AirportPicker({ label, icon, value, onChange, airports, exclude, invali
         if (!q) return true;
         const info = destinationOf(a.code);
         return a.code.toLowerCase().startsWith(q) || a.name.toLowerCase().includes(q) || (a.city ?? '').toLowerCase().includes(q) || (info?.airport ?? '').toLowerCase().includes(q);
-      })
-      .slice(0, 8);
+      });
   }, [airports, query, exclude]);
 
   useEffect(() => {
@@ -60,6 +59,10 @@ function AirportPicker({ label, icon, value, onChange, airports, exclude, invali
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
   }, []);
+
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-opt-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [open, active, id]);
 
   const choose = (a: Airport) => {
     onChange(a.code);
@@ -122,6 +125,7 @@ function AirportPicker({ label, icon, value, onChange, airports, exclude, invali
           {options.map((a, i) => (
             <li
               key={a.code}
+              id={`${id}-opt-${i}`}
               role="option"
               aria-selected={i === active}
               onMouseDown={(e) => {

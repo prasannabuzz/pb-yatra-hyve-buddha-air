@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Armchair, BarChart3, Bell, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, Search, Settings, ShieldCheck, Ticket, Undo2, UserCog, Users, X } from 'lucide-react';
+import { Armchair, BarChart3, Bell, ChevronDown, CreditCard, FlaskConical, LayoutDashboard, LogOut, Menu, Plane, PlugZap, Search, Settings, ShieldCheck, Ticket, Undo2, UserCog, Users, WalletCards, X } from 'lucide-react';
 import { DemoTag, LogoMark, cx } from '@eyatra/ui';
 import { useAdmin, type Admin } from '../context';
 import { get } from '../api';
@@ -76,6 +76,7 @@ export function Shell({ admin, onLogout, children }: { admin: Admin; onLogout: (
       title: 'Finance',
       items: [
         { to: '/payments', label: 'Payments', Icon: CreditCard, badge: alerts?.pendingPayments },
+        { to: '/payment-gateways', label: 'Payment gateways', Icon: WalletCards },
         { to: '/refunds', label: 'Refunds', Icon: Undo2 },
       ],
     },

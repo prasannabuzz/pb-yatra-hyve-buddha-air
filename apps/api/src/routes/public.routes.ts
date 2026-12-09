@@ -19,10 +19,11 @@ import { listAirports } from '../modules/airports/airports.service';
 import { cancelBooking, createBooking, reserveBooking } from '../modules/bookings/booking.service';
 import { getBookingByRef, toSummary, type BookingRow } from '../modules/bookings/booking-view';
 import { contactSchema, passengerSchema } from '../modules/bookings/passenger-validation';
-import { handleCallback, initiatePayment, verifyLatestForBooking } from '../modules/payments/payment.service';
+import { handleCallback, handleFixedReturn, handleWebhook, initiatePayment, verifyLatestForBooking } from '../modules/payments/payment.service';
 import { searchFlights } from '../modules/search/search.service';
 import { renderETicket } from '../modules/tickets/eticket-pdf';
 import { DevGateway } from '../integrations/payments/dev.gateway';
+import { BankCardGateway } from '../integrations/payments/stripe.gateway';
 
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const CODE = z.string().trim().toUpperCase().regex(/^[A-Z]{3,4}$/);
@@ -80,8 +81,9 @@ export function publicRoutes(): Router {
 
   r.get('/health', (req, res) => res.json({ ok: true }));
 
-  r.get('/meta', (req, res) => {
+  r.get('/meta', asyncHandler(async (req, res) => {
     const ctx = req.ctx;
+    await ctx.payments.refresh();
     res.json({
       airlines: ctx.airlines.all().map((p) => ({
         code: p.code,
@@ -91,10 +93,17 @@ export function publicRoutes(): Router {
         environment: p.environment(),
         capabilities: p.capabilities,
       })),
-      paymentMethods: ctx.payments.available().map((g) => ({ code: g.code, name: g.displayName, environment: g.environment(), currencies: g.currencies })),
+      // Only enabled + fully configured gateways, with display data only — never credentials.
+      paymentMethods: ctx.payments.available().map((g) => ({
+        code: g.code,
+        name: g.displayName,
+        environment: g.environment(),
+        currencies: g.currencies,
+        ...(g instanceof BankCardGateway ? { networks: g.networks() } : {}),
+      })),
       nonProduction: ctx.env.NODE_ENV !== 'production' || ctx.airlines.all().some((p) => p.environment() !== 'production'),
     });
-  });
+  }));
 
   r.get(
     '/airports',
@@ -283,6 +292,33 @@ export function publicRoutes(): Router {
         if (!(e instanceof AppError)) throw e;
       }
       res.redirect(303, target);
+    }),
+  );
+
+  // Gateways that return to a fixed URL registered with the provider (ConnectIPS success / failure URLs).
+  r.get(
+    '/payments/return/:gateway/:outcome',
+    asyncHandler(async (req, res) => {
+      const outcome = req.params.outcome === 'failure' ? 'failure' : 'success';
+      let target: string;
+      try {
+        const out = await handleFixedReturn(req.ctx, String(req.params.gateway), outcome, req.query as Record<string, unknown>);
+        target = `${req.ctx.env.PUBLIC_WEB_URL}/booking/${out.bookingReference}?payment=${out.status.toLowerCase()}`;
+      } catch (e) {
+        if (!(e instanceof AppError)) throw e;
+        target = `${req.ctx.env.PUBLIC_WEB_URL}/manage?payment=error`;
+      }
+      res.redirect(303, target);
+    }),
+  );
+
+  // Provider webhooks (Stripe, PayPal). Signature-checked by the gateway; always answer 2xx once accepted.
+  r.post(
+    '/payments/webhook/:gateway',
+    asyncHandler(async (req, res) => {
+      const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+      const out = await handleWebhook(req.ctx, String(req.params.gateway), raw, req.headers);
+      res.json({ received: true, handled: out.handled });
     }),
   );
 

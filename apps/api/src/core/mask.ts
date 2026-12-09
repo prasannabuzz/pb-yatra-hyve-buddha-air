@@ -1,7 +1,7 @@
 /**
  * Masks secrets and passenger PII before anything is logged or stored in api_transactions.
  */
-const SECRET_KEYS = /^(password|pass|secret|secret_key|token|authorization|x-signature|signature|api_key|apikey|cookie|set-cookie)$/i;
+const SECRET_KEYS = /^(password|pass|secret|secret_key|token|authorization|x-signature|signature|api_key|apikey|cookie|set-cookie|client_secret|private_key|access_token|webhook_secret|stripe-signature)$/i;
 const CREDENTIAL_KEYS = /^(username|agency_id)$/i;
 const PII_KEYS =
   /^(first_name|last_name|firstname|lastname|contact_name|name|full_name|mobile_no|contact_phone|phone|mobile|email|contact_email|pan_no|royal_club_card_number|date_of_birth|dob|passport.*)$/i;

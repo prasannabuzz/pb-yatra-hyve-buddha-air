@@ -11,6 +11,7 @@ import { BookingsPage } from './pages/Bookings';
 import { BookingDetailPage } from './pages/BookingDetail';
 import { ReservationsPage, TicketsPage } from './pages/Queues';
 import { PaymentsPage } from './pages/Payments';
+import { PaymentGatewaysPage } from './pages/PaymentGateways';
 import { CustomerDetailPage, CustomersPage } from './pages/Customers';
 import { AirlinesPage } from './pages/Airlines';
 import { ReportsPage } from './pages/Reports';
@@ -103,6 +104,7 @@ export function AdminApp({ demo = false }: { demo?: boolean }) {
           <Route path="/reservations" element={<ReservationsPage />} />
           <Route path="/tickets" element={<TicketsPage />} />
           <Route path="/payments" element={<PaymentsPage />} />
+          <Route path="/payment-gateways" element={<PaymentGatewaysPage />} />
           <Route path="/refunds" element={<RefundsPage />} />
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/customers/:id" element={<CustomerDetailPage />} />

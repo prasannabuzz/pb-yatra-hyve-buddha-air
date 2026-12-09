@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Armchair, CheckCircle2, Circle, Clock, Copy, CreditCard, Download, FileText, Loader2, Mail, Phone, Plane, Printer, ShieldCheck, Ticket, UserRound, Wallet, XCircle } from 'lucide-react';
 import type { BookingSummary } from '@eyatra/shared';
-import { AirlineMonogram, StatusPill, cx } from '@eyatra/ui';
+import { StatusPill, cx } from '@eyatra/ui';
+import { AirlineLogo } from '../components/AirlineLogo';
 import { FareTable } from '../components/FlightCard';
+import { PaymentLogo, networkLabel } from '../components/PaymentLogos';
 import { Alert, Button, ButtonLink, Card, Spinner, Stepper } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError, eticketUrl, goToGateway, invoiceUrl } from '../lib/api';
@@ -11,12 +13,18 @@ import { fmtDate, money } from '../lib/format';
 
 const POLL_STATUSES = new Set(['PAYMENT_PENDING', 'PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING', 'RESERVATION_PENDING']);
 
-const WALLET_STYLE: Record<string, { bg: string; fg: string; sub: string }> = {
-  esewa: { bg: '#E9F7EC', fg: '#2E8B3A', sub: 'Pay with your eSewa wallet' },
-  khalti: { bg: '#F1ECFA', fg: '#5C2D91', sub: 'Pay with Khalti wallet or bank' },
-  connectips: { bg: '#E8F0FB', fg: '#1C4E9A', sub: 'Direct from your bank account' },
-  dev: { bg: '#F4F6F8', fg: '#46525F', sub: 'Simulated gateway (test only)' },
+/** Customer-facing copy per payment method. Which methods appear is decided by the admin configuration (via /meta). */
+const METHOD_INFO: Record<string, { name: string; sub: string; group: 'nepal' | 'international' }> = {
+  esewa: { name: 'eSewa', sub: 'Pay with your eSewa wallet', group: 'nepal' },
+  khalti: { name: 'Khalti', sub: 'Khalti wallet, e-banking or card', group: 'nepal' },
+  connectips: { name: 'ConnectIPS', sub: 'Direct from your Nepali bank account', group: 'nepal' },
+  stripe: { name: 'Stripe', sub: 'Cards and wallets, secure Stripe checkout', group: 'international' },
+  paypal: { name: 'PayPal', sub: 'Pay with your PayPal balance or linked card', group: 'international' },
+  bankcard: { name: 'Bank card', sub: 'Debit or credit card', group: 'international' },
+  dev: { name: 'Test payment', sub: 'Simulated gateway (development only)', group: 'international' },
 };
+const methodName = (code: string) => METHOD_INFO[code]?.name ?? code;
+
 
 function useCountdown(iso: string | null) {
   const [now, setNow] = useState(Date.now());
@@ -45,7 +53,7 @@ function ConfirmationTrack({ b }: { b: BookingSummary }) {
   const ticket: StepState = tickets.length && ['TICKETED', 'CANCELLATION_REQUESTED'].includes(s) ? 'done' : s === 'TICKETING_FAILED' ? 'failed' : ['PAYMENT_SUCCESS', 'TICKET_ISSUANCE_PENDING'].includes(s) ? 'active' : 'pending';
   const items: { title: string; state: StepState; detail: ReactNode; Icon: typeof Armchair }[] = [
     { title: 'Reservation', state: reservation, Icon: Armchair, detail: b.pnr ? <>Seat held · PNR <b className="tracking-wider text-ink">{b.pnr}</b></> : reservation === 'failed' ? 'Seat could not be held' : 'Waiting for the airline' },
-    { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{money(paid.amount, paid.currency)} via {paid.gateway} · verified</> : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? 'Confirming with provider…' : 'Awaiting payment') : 'After reservation' },
+    { title: 'Payment', state: payment, Icon: CreditCard, detail: paid ? <>{money(paid.amount, paid.currency)} via {methodName(paid.gateway)} · verified</> : payment === 'failed' ? 'Not completed — try again' : payment === 'active' ? (s === 'PAYMENT_PENDING' ? 'Confirming with provider…' : 'Awaiting payment') : 'After reservation' },
     { title: 'Ticket issuance', state: ticket, Icon: Ticket, detail: ticket === 'done' ? `${tickets.length} e-ticket${tickets.length > 1 ? 's' : ''} issued` : ticket === 'failed' ? 'Needs attention — payment safe' : ticket === 'active' ? 'Airline is issuing…' : 'After payment' },
   ];
   return (
@@ -132,8 +140,13 @@ export function BookingPage() {
 
   // Only gateways that can charge the booking's currency (eSewa / Khalti are NPR only).
   const methods = (meta?.paymentMethods ?? []).filter((m) => !m.currencies || !b || m.currencies.includes(b.currency));
+  const groups = (['nepal', 'international'] as const)
+    .map((g) => ({ id: g, title: g === 'nepal' ? 'Pay in Nepal' : 'International payments', items: methods.filter((m) => (METHOD_INFO[m.code]?.group ?? 'international') === g) }))
+    .filter((g) => g.items.length);
+  // Keep the selection valid when the admin disables a method or the currency changes.
   useEffect(() => {
-    if (!method && methods.length) setMethod(methods[0].code);
+    if (methods.length && !methods.some((m) => m.code === method)) setMethod(methods[0].code);
+    if (!methods.length && method) setMethod(null);
   }, [methods, method]);
 
   const act = async (name: string, fn: () => Promise<void>) => {
@@ -201,7 +214,22 @@ export function BookingPage() {
           )}
           {paymentParam === 'failed' && b.status === 'PAYMENT_FAILED' && (
             <Alert tone="error" title="Payment was not completed">
-              No money was taken by eYatra. You can try again while your seat is on hold.
+              The provider reported the payment as unsuccessful, so no money was taken by eYatra. You can try again, or choose another method, while your seat is on hold.
+            </Alert>
+          )}
+          {paymentParam === 'cancelled' && payable && (
+            <Alert tone="warning" title="You cancelled the payment">
+              Nothing was charged. Your seat is still on hold — choose a payment method below when you’re ready.
+            </Alert>
+          )}
+          {paymentParam === 'error' && !ticketed && !issuing && (
+            <Alert tone="warning" title="We couldn’t confirm your payment yet">
+              If you completed a payment, don’t pay again — it can take a few minutes and this page updates automatically. If money left your account and nothing changes, contact eYatra support with reference {b.reference}.
+            </Alert>
+          )}
+          {paymentParam === 'pending' && b.status === 'PAYMENT_PENDING' && (
+            <Alert tone="info" title="Payment is being processed">
+              The provider hasn’t confirmed your payment yet. Please don’t pay again — this page updates automatically.
             </Alert>
           )}
 
@@ -262,30 +290,39 @@ export function BookingPage() {
                 ) : (
                   <>
                     <p className="mb-3 text-sm font-semibold text-ink-soft">Choose a payment method</p>
-                    <div role="radiogroup" aria-label="Payment method" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                      {methods.map((m) => {
-                        const st = WALLET_STYLE[m.code] ?? WALLET_STYLE.dev;
-                        const on = method === m.code;
-                        return (
-                          <button key={m.code} role="radio" aria-checked={on} disabled={!!busy} onClick={() => setMethod(m.code)} className={cx('flex items-center gap-3 rounded-2xl p-4 text-left ring-1 transition-all disabled:opacity-60', on ? 'bg-brand-50/50 ring-2 ring-brand-500' : 'ring-line hover:ring-brand-300')}>
-                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold" style={{ background: st.bg, color: st.fg }}>
-                              {m.name.slice(0, 2)}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block font-bold text-ink">{m.name}</span>
-                              <span className="block truncate text-xs text-ink-faint">{m.environment === 'production' ? st.sub : `${m.environment} environment`}</span>
-                            </span>
-                            <span className={cx('h-5 w-5 shrink-0 rounded-full ring-2', on ? 'bg-brand-600 ring-brand-600 [box-shadow:inset_0_0_0_3px_white]' : 'ring-line-strong')} />
-                          </button>
-                        );
-                      })}
+                    <div role="radiogroup" aria-label="Payment method" className="space-y-5">
+                      {groups.map((g) => (
+                        <div key={g.id}>
+                          {groups.length > 1 && <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-ink-faint">{g.title}</p>}
+                          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                            {g.items.map((m) => {
+                              const info = METHOD_INFO[m.code];
+                              const on = method === m.code;
+                              return (
+                                <button key={m.code} type="button" role="radio" aria-checked={on} disabled={!!busy} onClick={() => setMethod(m.code)} className={cx('flex items-center gap-3 rounded-2xl p-3.5 text-left ring-1 transition-all disabled:opacity-60', on ? 'bg-brand-50/50 ring-2 ring-brand-500' : 'ring-line hover:ring-brand-300')}>
+                                  <PaymentLogo code={m.code} />
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block font-bold text-ink">{info?.name ?? m.name}</span>
+                                    <span className="block text-xs text-ink-faint">{info?.sub ?? 'Secure online payment'}</span>
+                                    {m.networks && m.networks.length > 0 && <span className="mt-0.5 block truncate text-[11px] font-semibold text-ink-soft">{m.networks.map(networkLabel).join(' · ')}</span>}
+                                    {m.environment !== 'production' && <span className="mt-0.5 inline-block rounded bg-marigold-50 px-1.5 text-[10px] font-bold uppercase tracking-wide text-marigold-700">{m.environment === 'sandbox' || m.environment === 'uat' ? 'Test mode' : m.environment}</span>}
+                                  </span>
+                                  <span className={cx('h-5 w-5 shrink-0 rounded-full ring-2', on ? 'bg-brand-600 ring-brand-600 [box-shadow:inset_0_0_0_3px_white]' : 'ring-line-strong')} />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
                     </div>
+                    {b.currency === 'NPR' && <p className="mt-3 text-xs text-ink-faint">International cards, PayPal and Stripe are available for fares quoted in USD (foreign nationals).</p>}
+                    {b.currency !== 'NPR' && <p className="mt-3 text-xs text-ink-faint">eSewa, Khalti and ConnectIPS take NPR only, so they are not offered for {b.currency} fares.</p>}
                     <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <p className="flex items-start gap-2 text-xs text-ink-faint">
-                        <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" /> You’ll be redirected to the provider. Your ticket is issued only after we verify the payment with them directly.
+                        <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" /> You’ll be redirected to {method ? methodName(method) : 'the provider'} to pay securely — card and bank details never touch eYatra. Your ticket is issued only after we verify the payment with them directly.
                       </p>
                       <Button variant="accent" size="lg" disabled={!method} loading={!!busy && busy.startsWith('pay-')} onClick={() => method && act(`pay-${method}`, async () => goToGateway((await api.pay(b.reference, method)).initiation))} className="shrink-0">
-                        Pay {money(b.totalAmount, b.currency)}
+                        {busy?.startsWith('pay-') ? `Redirecting to ${methodName(method ?? '')}…` : `Pay ${money(b.totalAmount, b.currency)}${method ? ` with ${methodName(method)}` : ''}`}
                       </Button>
                     </div>
                   </>
@@ -381,7 +418,7 @@ export function BookingPage() {
             <div className="space-y-3">
               {b.segments.map((s) => (
                 <div key={s.id} className="flex flex-wrap items-center gap-4 rounded-2xl bg-cloud p-4 ring-1 ring-line">
-                  <AirlineMonogram code={s.flightNumber.split(' ')[0] || 'U4'} size="sm" />
+                  <AirlineLogo code={s.flightNumber.split(' ')[0] || 'U4'} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="font-extrabold text-ink">
                       {s.origin} <span className="tabular">{s.departureTime ?? ''}</span> <span className="text-ink-faint">→</span> {s.destination} <span className="tabular">{s.arrivalTime ?? ''}</span>
@@ -466,7 +503,7 @@ export function BookingPage() {
                 {b.payments.map((p) => (
                   <li key={p.id} className="rounded-xl bg-cloud p-3 ring-1 ring-line">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold capitalize text-ink">{p.gateway}</span>
+                      <span className="font-bold text-ink">{methodName(p.gateway)}</span>
                       <StatusPill status={p.status} />
                     </div>
                     <p className="mt-1 text-xs text-ink-faint">

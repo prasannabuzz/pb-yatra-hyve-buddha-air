@@ -274,9 +274,12 @@ const routes: [string, RegExp, Handler][] = [
     (): Meta => ({
       airlines: [{ code: 'buddha-air', airlineCode: 'U4', name: 'Buddha Air', configured: true, environment: 'demo', capabilities: CAPS }],
       paymentMethods: [
-        { code: 'esewa', name: 'eSewa', environment: 'demo' },
-        { code: 'khalti', name: 'Khalti', environment: 'demo' },
-        { code: 'connectips', name: 'connectIPS', environment: 'demo' },
+        { code: 'esewa', name: 'eSewa', environment: 'demo', currencies: ['NPR'] },
+        { code: 'khalti', name: 'Khalti', environment: 'demo', currencies: ['NPR'] },
+        { code: 'connectips', name: 'ConnectIPS', environment: 'demo', currencies: ['NPR'] },
+        { code: 'stripe', name: 'Stripe', environment: 'demo', currencies: ['USD'] },
+        { code: 'paypal', name: 'PayPal', environment: 'demo', currencies: ['USD'] },
+        { code: 'bankcard', name: 'Bank Card', environment: 'demo', currencies: ['USD'], networks: ['visa', 'mastercard'] },
       ],
       nonProduction: true,
     }),

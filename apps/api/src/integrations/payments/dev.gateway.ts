@@ -22,6 +22,9 @@ export class DevGateway implements IPaymentGateway {
 
   constructor(private readonly cfg: Env) {}
 
+  hasCredentials() {
+    return this.isConfigured();
+  }
   isConfigured() {
     return this.cfg.DEV_PAYMENT_GATEWAY_ENABLED && this.cfg.NODE_ENV !== 'production';
   }
@@ -36,6 +39,7 @@ export class DevGateway implements IPaymentGateway {
     url.searchParams.set('currency', i.currency);
     url.searchParams.set('success', i.successUrl);
     url.searchParams.set('failure', i.failureUrl);
+    url.searchParams.set('cancel', i.cancelUrl);
     return { kind: 'redirect', url: url.toString(), gatewayReference: `DEV-${i.merchantReference}` };
   }
 

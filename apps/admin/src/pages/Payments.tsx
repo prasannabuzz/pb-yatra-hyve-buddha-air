@@ -14,7 +14,10 @@ interface PaymentRow {
 const GW: Record<string, { bg: string; fg: string; name: string }> = {
   esewa: { bg: '#E9F7EC', fg: '#2E8B3A', name: 'eSewa' },
   khalti: { bg: '#F1ECFA', fg: '#5C2D91', name: 'Khalti' },
-  connectips: { bg: '#E8F0FB', fg: '#1C4E9A', name: 'connectIPS' },
+  connectips: { bg: '#E8F0FB', fg: '#1C4E9A', name: 'ConnectIPS' },
+  stripe: { bg: '#F1F0FF', fg: '#635BFF', name: 'Stripe' },
+  paypal: { bg: '#EEF4FB', fg: '#003087', name: 'PayPal' },
+  bankcard: { bg: '#F1F5F9', fg: '#46525F', name: 'Bank Card' },
   dev: { bg: '#F4F6F8', fg: '#46525F', name: 'Dev gateway' },
 };
 export function Gateway({ code }: { code: string }) {

@@ -20,6 +20,7 @@ async function main() {
     if (created) logger.info({ email: created }, 'Created CMS Super Admin from CMS_BOOTSTRAP_*');
   }
   const ctx = buildContext(env);
+  await ctx.payments.settings.load();
   const app = createApp(ctx);
   const stopJobs = startJobs(ctx);
   const server = app.listen(env.PORT, () => {

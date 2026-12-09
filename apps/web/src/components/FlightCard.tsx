@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Armchair, Check, ChevronDown, Luggage, Plane, ShieldCheck, ShieldX } from 'lucide-react';
 import type { FareBreakdown, PricedOffer } from '@eyatra/shared';
-import { AirlineMonogram, cx } from '@eyatra/ui';
+import { cx } from '@eyatra/ui';
+import { AirlineLogo } from './AirlineLogo';
 import { fmtDuration, money } from '../lib/format';
 import { Badge, Button } from './ui';
 
 export function AirlineMark({ code }: { code: string }) {
-  return <AirlineMonogram code={code} />;
+  return <AirlineLogo code={code} />;
 }
 
 /** Base fare vs taxes & charges for a whole offer. */
@@ -73,7 +74,7 @@ export function FlightCard({ offer, selected, onSelect, paxCount }: { offer: Pri
       <div className="grid gap-4 p-4 sm:grid-cols-[1fr_auto] sm:gap-6 sm:p-5">
         <div className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <AirlineMonogram code={offer.airlineCode} />
+            <AirlineLogo code={offer.airlineCode} />
             <div className="mr-auto min-w-0">
               <p className="font-bold text-ink">{offer.airlineName}</p>
               <p className="truncate text-xs text-ink-faint">
