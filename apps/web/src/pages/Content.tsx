@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { ArrowLeft, ArrowRight, CalendarDays, Loader2, Mail, Phone, PlaneTakeoff, UserRound } from 'lucide-react';
 import { ARTICLE_CATEGORIES } from '@eyatra/shared';
 import { cx } from '@eyatra/ui';
-import { Button } from '../components/ui';
+import { Button, PageHeader } from '../components/ui';
 import { CmsImg, FaqList, RichContent } from '../components/CmsBlocks';
 import { DestinationArt } from '../components/Artwork';
 import { cms, seoOf, useCms, useContact, useSeo } from '../lib/cms';
@@ -51,11 +51,10 @@ export function InspirationPage() {
   useSeo({ title: category ? `${category} — Travel inspiration` : 'Travel inspiration', description: 'Guides, tips and stories for flying around Nepal.' });
   const pages = data ? Math.ceil(data.total / data.pageSize) : 1;
   return (
+    <div>
+    <PageHeader eyebrow="Travel inspiration" title="Short flights, big stories" subtitle="Destination guides, travel tips and news for exploring Nepal by air." />
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-      <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Travel inspiration</p>
-      <h1 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">Short flights, big stories</h1>
-      <p className="mt-2 max-w-2xl text-ink-soft">Destination guides, travel tips and news for exploring Nepal by air.</p>
-      <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Categories">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Categories">
         {[undefined, ...ARTICLE_CATEGORIES.filter((c) => !data || data.categories.includes(c) || c === category)].map((c) => (
           <button
             key={c ?? 'all'}
@@ -86,6 +85,7 @@ export function InspirationPage() {
           )}
         </>
       )}
+    </div>
     </div>
   );
 }
@@ -175,16 +175,15 @@ function CmsPage({ slug }: { slug: string }) {
   const contact = slug === 'contact-us';
   return (
     <div>
+      <PageHeader eyebrow={contact ? 'Get in touch' : slug === 'faqs' ? 'Support' : 'eYatra'} title={p.title} subtitle={`Last updated ${fmtDate(p.publishedAt ?? p.updatedAt)}`} />
       {p.data.image && (
         <div className="h-48 overflow-hidden bg-brand-900 sm:h-64">
           <CmsImg img={p.data.image} eager sizes="100vw" className="h-full w-full object-cover" />
         </div>
       )}
       <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-        <h1 className="text-3xl font-extrabold text-ink sm:text-4xl">{p.title}</h1>
-        <p className="mt-2 text-xs text-ink-faint">Last updated {fmtDate(p.publishedAt ?? p.updatedAt)}</p>
         {contact && (c.phoneDisplay || c.email) && (
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             {c.phoneDisplay && (
               <a href={c.phoneHref || undefined} className="flex items-center gap-3 rounded-2xl bg-white p-4 ring-1 ring-line hover:ring-brand-300">
                 <Phone className="h-6 w-6 text-brand-700" />

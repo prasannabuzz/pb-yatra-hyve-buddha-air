@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { ArrowLeft, BadgeCheck, CheckCircle2, Clock, Eye, EyeOff, KeyRound, LifeBuoy, Mail, Phone, Plane, PlaneLanding, PlaneTakeoff, Search, ShieldCheck, Ticket, UserRound } from 'lucide-react';
 import type { Airport, BookingSummary } from '@eyatra/shared';
 import { DemoTag, Logo, StatusPill, cx } from '@eyatra/ui';
-import { Alert, Button, Card, EmptyState, Field, Input, Segmented, Select, Skeleton } from '../components/ui';
+import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Segmented, Select, Skeleton } from '../components/ui';
 import { HeroBackdrop } from '../components/Artwork';
 import { AirportPicker } from '../components/SearchForm';
 import { useApp } from '../lib/app-context';
@@ -40,11 +40,10 @@ export function FlightStatusPage() {
     }
   };
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
-      <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Flight status</p>
-      <h1 className="mt-1 text-3xl font-extrabold text-ink">Is my flight on time?</h1>
-      <p className="mt-1 text-ink-soft">Today’s departure information, straight from the airline.</p>
-      <Card className="mt-6 p-5">
+    <div>
+    <PageHeader overlap eyebrow="Flight status" title="Is my flight on time?" subtitle="Today’s departure information, straight from the airline." />
+    <div className="mx-auto -mt-16 max-w-4xl px-4 pb-10 sm:px-6">
+      <Card className="p-5 shadow-[var(--shadow-float)]">
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-stretch">
           <AirportPicker label="From" icon={<PlaneTakeoff className="h-3.5 w-3.5" />} value={from} onChange={setFrom} airports={airports} exclude={to} />
           <AirportPicker label="To" icon={<PlaneLanding className="h-3.5 w-3.5" />} value={to} onChange={setTo} airports={airports} exclude={from} />
@@ -90,6 +89,7 @@ export function FlightStatusPage() {
           ))}
         </div>
       )}
+    </div>
     </div>
   );
 }
@@ -498,10 +498,10 @@ export function HelpPage() {
   const faq = data?.page.data.faqItems ?? [];
   useSeo({ title: 'Help centre', description: 'Answers about baggage, tickets, ID, check-in, cancellations and refunds, plus how to reach eYatra support.' });
   return (
+    <div>
+    <PageHeader eyebrow="Help centre" title="How can we help?" subtitle="Answers about baggage, tickets, check-in and refunds, and how to reach our support team." />
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-      <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">Help centre</p>
-      <h1 className="mt-1 text-3xl font-extrabold text-ink">How can we help?</h1>
-      <div id="contact" className="mt-6 grid gap-3 sm:grid-cols-3">
+      <div id="contact" className="grid gap-3 sm:grid-cols-3">
         {[
           c.phoneDisplay && { Icon: Phone, t: `Call ${c.hours}`, v: c.phoneDisplay, href: c.phoneHref || undefined },
           c.email && { Icon: Mail, t: 'Email', v: c.email, href: `mailto:${c.email}` },
@@ -552,6 +552,7 @@ export function HelpPage() {
           </Link>
         ))}
       </div>
+    </div>
     </div>
   );
 }

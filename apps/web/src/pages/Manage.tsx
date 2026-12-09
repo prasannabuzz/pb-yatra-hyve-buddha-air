@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, Download, FileSearch, Mail, Plane, Search, Ticket, Wallet, XCircle } from 'lucide-react';
 import type { BookingSummary } from '@eyatra/shared';
 import { StatusPill } from '@eyatra/ui';
-import { Alert, Button, Card, EmptyState, Field, Input, Skeleton } from '../components/ui';
+import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Skeleton } from '../components/ui';
 import { useApp } from '../lib/app-context';
 import { api, ApiError } from '../lib/api';
 import { fmtDate, money } from '../lib/format';
@@ -77,13 +77,7 @@ export function ManagePage() {
 
   return (
     <div>
-      <section className="bg-brand-900">
-        <div className="mx-auto max-w-5xl px-4 pb-24 pt-12 text-center sm:px-6">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-marigold-300">Manage booking</p>
-          <h1 className="mt-2 text-3xl font-extrabold text-white sm:text-4xl">Find your trip</h1>
-          <p className="mx-auto mt-2 max-w-lg text-brand-200">View flight and passenger details, check booking and payment status, download your e-ticket or request a cancellation.</p>
-        </div>
-      </section>
+      <PageHeader overlap eyebrow="Manage booking" title="Find your trip" subtitle="View flight and passenger details, check booking and payment status, download your e-ticket or request a cancellation." />
       <div className="mx-auto -mt-16 max-w-3xl px-4 sm:px-6">
         <Card className="p-5 shadow-[var(--shadow-float)] sm:p-6">
           <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
