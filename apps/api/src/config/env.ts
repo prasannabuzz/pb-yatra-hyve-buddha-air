@@ -120,7 +120,25 @@ export type Env = z.infer<typeof EnvSchema>;
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   // Treat blank values (`KEY=` in .env files) as unset.
-  const cleaned = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== undefined && v.trim() !== ''));
+  const cleaned: Record<string, string> = Object.fromEntries(
+    Object.entries(source).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[1].trim() !== ''),
+  );
+  if (cleaned.VERCEL === '1') {
+    cleaned.TRUST_PROXY ??= 'true';
+    cleaned.MEDIA_STORAGE_DIR ??= '/tmp/eyatra-media';
+    const vercelHost = cleaned.VERCEL_PROJECT_PRODUCTION_URL || cleaned.VERCEL_URL;
+    if (vercelHost) {
+      const origin = `https://${vercelHost}`;
+      cleaned.PUBLIC_WEB_URL ??= origin;
+      cleaned.PUBLIC_ADMIN_URL ??= origin;
+      cleaned.PUBLIC_CMS_URL ??= origin;
+      cleaned.PUBLIC_API_URL ??= origin;
+    }
+    if (cleaned.VERCEL_URL) {
+      const previewOrigin = `https://${cleaned.VERCEL_URL}`;
+      cleaned.CORS_ORIGINS = cleaned.CORS_ORIGINS ? `${cleaned.CORS_ORIGINS},${previewOrigin}` : previewOrigin;
+    }
+  }
   const parsed = EnvSchema.safeParse(cleaned);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n  ');

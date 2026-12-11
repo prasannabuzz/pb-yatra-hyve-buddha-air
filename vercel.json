@@ -1,0 +1,22 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm install && npm run build --workspace @eyatra/api",
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "dist-vercel",
+  "functions": {
+    "api/index.mjs": {
+      "maxDuration": 60,
+      "includeFiles": "apps/api/drizzle/**"
+    }
+  },
+  "rewrites": [
+    { "source": "/sitemap.xml", "destination": "/api/index?__sitemap=1" },
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/admin", "destination": "/admin/index.html" },
+    { "source": "/admin/(.*)", "destination": "/admin/index.html" },
+    { "source": "/cms", "destination": "/cms/index.html" },
+    { "source": "/cms/(.*)", "destination": "/cms/index.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
