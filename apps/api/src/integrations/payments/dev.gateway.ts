@@ -12,14 +12,13 @@ import type {
 /**
  * LOCAL DEVELOPMENT ONLY — simulated gateway so the full flow can be exercised without
  * merchant credentials. Refused in production by config validation. Its "server-side" state
- * lives in memory and is only changed by the simulated checkout page served by this API.
+ * is persisted on the payment row (gatewayReference `DEV-<ref>|<STATUS>|<amount>`) so it survives
+ * serverless instances; it is only changed by the simulated checkout page served by this API.
  */
 export class DevGateway implements IPaymentGateway {
   readonly code = 'dev';
   readonly displayName = 'Test payment (development only)';
   readonly currencies = ['NPR', 'USD'] as const;
-  private readonly outcomes = new Map<string, { status: 'SUCCESS' | 'FAILED'; amount: number }>();
-
   constructor(private readonly cfg: Env) {}
 
   hasCredentials() {
@@ -43,10 +42,10 @@ export class DevGateway implements IPaymentGateway {
     return { kind: 'redirect', url: url.toString(), gatewayReference: `DEV-${i.merchantReference}` };
   }
 
-  /** Called by the simulated checkout page. */
-  simulate(merchantReference: string, status: 'SUCCESS' | 'FAILED', amount: number) {
+  /** Encoded outcome to store in payments.gateway_reference by the simulated checkout page. */
+  encodeOutcome(merchantReference: string, status: 'SUCCESS' | 'FAILED', amount: number) {
     if (!this.isConfigured()) throw new AppError('FORBIDDEN', 'Dev gateway disabled');
-    this.outcomes.set(merchantReference, { status, amount });
+    return `DEV-${merchantReference}|${status}|${amount}`;
   }
 
   parseCallback(query: Record<string, unknown>): CallbackData {
@@ -54,8 +53,9 @@ export class DevGateway implements IPaymentGateway {
   }
 
   async verify(v: VerificationInput): Promise<VerificationResult> {
-    const o = this.outcomes.get(v.merchantReference);
-    if (!o) return { status: 'PENDING', gatewayReference: null, amount: null, message: 'Not paid yet', raw: null };
+    const [, status, amount] = (v.gatewayReference ?? '').split('|');
+    if (status !== 'SUCCESS' && status !== 'FAILED') return { status: 'PENDING', gatewayReference: null, amount: null, message: 'Not paid yet', raw: null };
+    const o = { status: status as 'SUCCESS' | 'FAILED', amount: Number(amount) };
     return { status: o.status, gatewayReference: `DEV-${v.merchantReference}`, amount: o.amount, message: null, raw: o };
   }
 }

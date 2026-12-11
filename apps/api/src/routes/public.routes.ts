@@ -349,7 +349,7 @@ export function publicRoutes(): Router {
       const [p] = await db().select().from(schema.payments).where(eq(schema.payments.merchantReference, merchantRef));
       if (!p || p.gateway !== 'dev') throw new AppError('NOT_FOUND', 'Payment not found');
       const outcome = req.body?.outcome === 'SUCCESS' ? 'SUCCESS' : 'FAILED';
-      dev.simulate(merchantRef, outcome, p.amount);
+      await db().update(schema.payments).set({ gatewayReference: dev.encodeOutcome(merchantRef, outcome, p.amount) }).where(eq(schema.payments.id, p.id));
       res.redirect(303, `/api/payments/callback/dev/${encodeURIComponent(merchantRef)}${outcome === 'FAILED' ? '?result=failure' : ''}`);
     }),
   );

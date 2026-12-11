@@ -129,7 +129,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (!cleaned.DATABASE_URL) delete cleaned.DATABASE_URL;
     cleaned.TRUST_PROXY ??= 'true';
     cleaned.MEDIA_STORAGE_DIR ??= '/tmp/eyatra-media';
-    const vercelHost = cleaned.VERCEL_PROJECT_PRODUCTION_URL || cleaned.VERCEL_URL;
+    // Previews must call back to their own deployment, not the production domain.
+    const vercelHost = cleaned.VERCEL_ENV === 'production' ? cleaned.VERCEL_PROJECT_PRODUCTION_URL || cleaned.VERCEL_URL : cleaned.VERCEL_URL || cleaned.VERCEL_PROJECT_PRODUCTION_URL;
     if (vercelHost) {
       const origin = `https://${vercelHost}`;
       cleaned.PUBLIC_WEB_URL ??= origin;
