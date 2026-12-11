@@ -5,8 +5,18 @@ const run = (cmd, env = {}) => {
   execSync(cmd, { stdio: 'inherit', env: { ...process.env, ...env } });
 };
 
-// Always build the API bundle (including dist/vercel.js) so api/index.mjs stays in sync.
+// Always build the API bundle (including dist/vercel.js and dist/db/migrate-cli.js) so api/index.mjs stays in sync.
 run('npm run build --workspace @eyatra/api');
+
+// Apply Drizzle migrations automatically during Vercel builds when a shared Postgres DB is configured.
+if (process.env.DATABASE_URL?.startsWith('postgres')) {
+  run('node apps/api/dist/db/migrate-cli.js');
+} else if (process.env.VERCEL === '1') {
+  console.warn(
+    '[build-vercel] Skipping DB migrations: DATABASE_URL is not a postgres:// URL. Serverless functions will use ephemeral /tmp PGlite unless DATABASE_URL is configured.',
+  );
+}
+
 run('npm run build --workspace @eyatra/web');
 run('npm run build --workspace @eyatra/admin', { VITE_BASE: '/admin/' });
 run('npm run build --workspace @eyatra/cms');

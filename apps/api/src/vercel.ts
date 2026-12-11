@@ -13,7 +13,7 @@ async function initApp(): Promise<Express> {
   setEnv(env);
   const handle = await createDb(env.DATABASE_URL);
   setDb(handle);
-  // Embedded dev DB migrates on boot; Postgres is migrated explicitly (npm run db:migrate) in deploy.
+  // Embedded dev DB migrates on boot; Postgres is migrated during build (scripts/build-vercel.mjs) or npm run db:migrate.
   if (handle.kind === 'pglite') await handle.migrate();
   await ensureCmsSeed(handle.db, env);
   if (handle.kind === 'pglite') {
