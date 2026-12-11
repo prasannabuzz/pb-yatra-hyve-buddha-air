@@ -124,6 +124,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     Object.entries(source).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[1].trim() !== ''),
   );
   if (cleaned.VERCEL === '1') {
+    // The Vercel Neon integration injects its vars with a custom prefix (YATRA_HYVE_*).
+    cleaned.DATABASE_URL ??= cleaned.YATRA_HYVE_DATABASE_URL || cleaned.YATRA_HYVE_POSTGRES_URL || '';
+    if (!cleaned.DATABASE_URL) delete cleaned.DATABASE_URL;
     cleaned.TRUST_PROXY ??= 'true';
     cleaned.MEDIA_STORAGE_DIR ??= '/tmp/eyatra-media';
     const vercelHost = cleaned.VERCEL_PROJECT_PRODUCTION_URL || cleaned.VERCEL_URL;

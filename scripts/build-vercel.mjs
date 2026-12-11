@@ -9,8 +9,10 @@ const run = (cmd, env = {}) => {
 run('npm run build --workspace @eyatra/api');
 
 // Apply Drizzle migrations automatically during Vercel builds when a shared Postgres DB is configured.
-if (process.env.DATABASE_URL?.startsWith('postgres')) {
-  run('node apps/api/dist/db/migrate-cli.js');
+// The Vercel Neon integration exposes the URL as YATRA_HYVE_DATABASE_URL; loadEnv() maps it to DATABASE_URL.
+const dbUrl = process.env.DATABASE_URL || process.env.YATRA_HYVE_DATABASE_URL || process.env.YATRA_HYVE_POSTGRES_URL;
+if (dbUrl?.startsWith('postgres')) {
+  run('node apps/api/dist/db/migrate-cli.js', { DATABASE_URL: dbUrl });
 } else if (process.env.VERCEL === '1') {
   console.warn(
     '[build-vercel] Skipping DB migrations: DATABASE_URL is not a postgres:// URL. Serverless functions will use ephemeral /tmp PGlite unless DATABASE_URL is configured.',
