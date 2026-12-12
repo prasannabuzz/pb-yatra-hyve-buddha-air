@@ -133,10 +133,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     const vercelHost = cleaned.VERCEL_ENV === 'production' ? cleaned.VERCEL_PROJECT_PRODUCTION_URL || cleaned.VERCEL_URL : cleaned.VERCEL_URL || cleaned.VERCEL_PROJECT_PRODUCTION_URL;
     if (vercelHost) {
       const origin = `https://${vercelHost}`;
-      cleaned.PUBLIC_WEB_URL ??= origin;
-      cleaned.PUBLIC_ADMIN_URL ??= origin;
-      cleaned.PUBLIC_CMS_URL ??= origin;
-      cleaned.PUBLIC_API_URL ??= origin;
+      // Web, admin, CMS and API share one origin on Vercel. On previews every deployment has its own URL,
+      // so a fixed PUBLIC_* value would send payment callbacks to a different (or protected) deployment.
+      const isPreview = cleaned.VERCEL_ENV !== undefined && cleaned.VERCEL_ENV !== 'production';
+      for (const k of ['PUBLIC_WEB_URL', 'PUBLIC_ADMIN_URL', 'PUBLIC_CMS_URL', 'PUBLIC_API_URL'] as const) {
+        if (isPreview || !cleaned[k]) cleaned[k] = origin;
+      }
     }
     if (cleaned.VERCEL_URL) {
       const previewOrigin = `https://${cleaned.VERCEL_URL}`;
